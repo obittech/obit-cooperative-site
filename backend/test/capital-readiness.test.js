@@ -51,31 +51,49 @@ test('private pilot preserves attribution and never creates a payment or referra
   await assert.rejects(call('POST', memberPath + '/invite', sponsor), { status: 409 });
 
   process.env.CAPITAL_READINESS_PILOT = 'true';
+  const { notice_version } = await call('GET', memberPath, sponsor);
+  await assert.rejects(call('POST', memberPath + '/invite', sponsor), { status: 409 });
+  await call('POST', memberPath + '/interest', sponsor, { notice_version });
   const [invite, duplicate] = await Promise.all([
     call('POST', memberPath + '/invite', sponsor),
     call('POST', memberPath + '/invite', sponsor),
   ]);
   assert.deepEqual(invite, duplicate);
   assert.match(invite.code, /^[a-f0-9]{32}$/);
-  const { notice_version } = await call('GET', memberPath, participant);
   const interest = { notice_version, invite_code: invite.code };
   await assert.rejects(call('POST', memberPath + '/interest', participant, {}), { status: 400 });
   await assert.rejects(call('POST', memberPath + '/interest', participant, { ...interest, invite_code: '0'.repeat(32) }), { status: 422 });
-  await assert.rejects(call('POST', memberPath + '/interest', sponsor, interest), { status: 422 });
   await Promise.all([
     call('POST', memberPath + '/interest', participant, interest),
     call('POST', memberPath + '/interest', participant, interest),
   ]);
   assert.equal((await call('GET', memberPath, sponsor)).referred_members, 1);
   const register = await call('GET', staffPath, staff);
-  assert.equal(register.totals.REGISTERED, 1);
-  assert.ok(register.recent[0].referrer_code);
+  assert.equal(register.totals.REGISTERED, 2);
+  assert.ok(register.recent.some(row => row.referrer_code));
+  const thirdMember = await account('member');
+  const participantInvite = await call('POST', memberPath + '/invite', participant);
+  await call('POST', memberPath + '/interest', thirdMember, { notice_version, invite_code: participantInvite.code });
+  assert.deepEqual((await call('GET', memberPath + '/network', sponsor)).levels, [
+    { depth: 1, total: 1 }, { depth: 2, total: 1 },
+  ]);
+  assert.deepEqual((await call('GET', memberPath + '/network', thirdMember)).levels, []);
+  const preference = memberPath + '/programmes/equipment';
+  await Promise.all([
+    call('PATCH', preference, participant, { selected: true }),
+    call('PATCH', preference, participant, { selected: true }),
+  ]);
+  assert.deepEqual((await call('GET', memberPath + '/programmes', participant)).preferences, ['equipment']);
+  assert.deepEqual((await call('GET', memberPath + '/programmes', sponsor)).preferences, []);
+  assert.equal((await call('GET', staffPath, staff)).programme_totals.equipment, 1);
 
   process.env.CAPITAL_READINESS_PILOT = 'false';
   await assert.rejects(call('POST', memberPath + '/interest', participant, interest), { status: 409 });
   await call('PATCH', memberPath + '/interest/withdraw', participant);
   assert.equal((await call('GET', memberPath, sponsor)).referred_members, 0);
   assert.equal((await call('GET', staffPath, staff)).totals.WITHDRAWN, 1);
+  assert.deepEqual((await call('GET', memberPath + '/programmes', participant)).preferences, []);
+  assert.deepEqual((await call('GET', memberPath + '/network', sponsor)).levels, [{ depth: 2, total: 1 }]);
 
   process.env.CAPITAL_READINESS_PILOT = 'true';
   await call('POST', memberPath + '/interest', participant, { notice_version });

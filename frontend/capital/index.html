@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Capital Readiness | Obit Cooperative</title>
+  <link rel="stylesheet" href="/capital/capital.css">
+  <script src="/js/config.js" defer></script>
+  <script src="/js/api.js" defer></script>
+  <script src="/capital/capital.js?v=2" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <img src="/assets/obit-logo.png" width="48" height="48" alt="">
+      <span>Obit Cooperative</span>
+    </a>
+    <a class="portal-link" href="/portal.html">Member portal</a>
+  </header>
+  <main class="shell" id="main">
+    <header class="hero">
+      <p class="tag">Obit Cooperative member product</p>
+      <h1>Capital Readiness</h1>
+      <p>Explore proposed uses of cooperative capital, tell us what interests you and invite other members to take part in the planning.</p>
+    </header>
+    <p id="feedback" class="feedback" role="status"></p>
+
+    <section class="panel" id="sign-in" aria-labelledby="sign-in-heading">
+      <h2 id="sign-in-heading">Sign in with your member account</h2>
+      <p id="incoming-invite" hidden>You opened an invitation from an Obit Cooperative member. If you register interest, the Cooperative records who invited you.</p>
+      <p>Access is for active Cooperative members.</p>
+      <a class="button" href="/portal.html?next=capital" id="sign-in-link">Member sign-in</a>
+    </section>
+
+    <div id="workspace" hidden>
+      <nav aria-label="Capital Readiness" class="sections">
+        <a href="#overview">Overview</a>
+        <a href="#invitations">Invitations</a>
+        <a href="#network">Network</a>
+        <a href="#programmes">Programmes</a>
+        <a href="#resources">Resources</a>
+      </nav>
+
+      <section class="panel" id="overview">
+        <div class="overview-heading">
+          <h2>Your participation</h2>
+          <p id="interest-status" class="status"></p>
+        </div>
+        <p>This register is for planning. Registering interest does not reserve a place or create a financial commitment.</p>
+        <form id="interest-form" hidden>
+          <label class="ack"><input type="checkbox" required> I understand this only records my interest. I have read the <a href="/privacy.html">privacy policy</a>.</label>
+          <button class="button">Register interest</button>
+          <button type="button" id="remove-invite" class="secondary" hidden>Continue without invitation</button>
+        </form>
+        <button type="button" class="secondary" id="withdraw" hidden>Withdraw interest</button>
+      </section>
+
+      <div class="pair">
+        <section class="panel" id="invitations">
+          <h2>Invitations</h2>
+          <p id="invite-description">Share a personal link with active Cooperative members.</p>
+          <button type="button" class="button" id="create-invite" hidden>Create invitation link</button>
+          <div id="share-tools" hidden>
+            <label for="invite-link">Your invitation link</label>
+            <input id="invite-link" type="url" readonly>
+            <div class="actions">
+              <button type="button" class="secondary" id="copy-invite">Copy link</button>
+              <button type="button" class="secondary" id="share-invite" hidden>Share link</button>
+            </div>
+          </div>
+        </section>
+        <section class="panel" id="network">
+          <h2>Your network</h2>
+          <p>Registered interests across your first three referral levels.</p>
+          <dl class="levels" id="network-levels"></dl>
+          <details>
+            <summary>Compare network layouts</summary>
+            <p>These examples use a sample group of eight members.</p>
+            <label for="network-model">Layout</label>
+            <select id="network-model">
+              <option value="unilevel">Unilevel</option>
+              <option value="binary">Binary</option>
+              <option value="matrix">3-wide matrix</option>
+              <option value="global">Global line</option>
+            </select>
+            <p id="model-description"></p>
+            <ol class="model-rows" id="model-rows"></ol>
+          </details>
+        </section>
+      </div>
+
+      <section class="panel" id="programmes">
+        <h2>Programme interests</h2>
+        <p>These are planning areas. Choose which ones you would like the Cooperative to explore.</p>
+        <div class="programme-grid">
+          <article><h3>Equipment access</h3><p>Tools and equipment for member businesses.</p><button type="button" class="secondary" data-programme="equipment" aria-pressed="false">Follow equipment access</button></article>
+          <article><h3>Market access</h3><p>Sales and distribution opportunities for members.</p><button type="button" class="secondary" data-programme="market-access" aria-pressed="false">Follow market access</button></article>
+          <article><h3>Business growth</h3><p>Support for members planning to expand their operations.</p><button type="button" class="secondary" data-programme="business-growth" aria-pressed="false">Follow business growth</button></article>
+        </div>
+      </section>
+
+      <section class="panel" id="resources">
+        <h2>Resources</h2>
+        <ul>
+          <li><a href="/member-policies.html">Cooperative member policies</a></li>
+          <li><a href="/privacy.html">Privacy policy</a></li>
+          <li><a href="/#contact">Contact Obit Cooperative</a></li>
+        </ul>
+      </section>
+    </div>
+    <noscript>Enable JavaScript to use the Capital Readiness workspace.</noscript>
+  </main>
+  <footer class="shell">Obit Technologies Multipurpose Cooperative Society Limited</footer>
+</body>
+</html>

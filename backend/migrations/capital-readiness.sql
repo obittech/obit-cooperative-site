@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS capital_readiness_interest (
 
 CREATE INDEX IF NOT EXISTS capital_readiness_referrer_status
   ON capital_readiness_interest(referrer_id, status);
+
+CREATE TABLE IF NOT EXISTS capital_readiness_preferences (
+  member_id __INT__ NOT NULL REFERENCES capital_readiness_interest(id),
+  programme TEXT NOT NULL CHECK (programme IN ('equipment', 'market-access', 'business-growth')),
+  created_ms __INT__ NOT NULL,
+  PRIMARY KEY (member_id, programme)
+);

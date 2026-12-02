@@ -7,6 +7,7 @@ import { audit } from '../utils/audit.js';
 export const capitalReadinessRouter = new Router();
 const noticeVersion = '2026-12-02';
 const memberPath = '/api/me/capital-readiness';
+const programmes = new Set(['equipment', 'market-access', 'business-growth']);
 
 function pilotEnabled() {
   return process.env.CAPITAL_READINESS_PILOT === 'true';
@@ -47,7 +48,7 @@ capitalReadinessRouter.get(memberPath, requireAuth('member'), noStore, async (re
     enabled: pilotEnabled(),
     notice_version: noticeVersion,
     interest_status: interest?.status ?? null,
-    invite_code: pilotEnabled() ? invite?.code ?? null : null,
+    invite_code: pilotEnabled() && interest?.status === 'REGISTERED' ? invite?.code ?? null : null,
     referred_members: Number(referred.total),
   });
 });
@@ -56,6 +57,10 @@ capitalReadinessRouter.post(memberPath + '/invite', requireAuth('member'), noSto
   requirePilot();
   const invite = await atomic(async () => {
     const id = await requireActiveMember(req, true);
+    const interest = await get('SELECT status FROM capital_readiness_interest WHERE id = ?', [id]);
+    if (interest?.status !== 'REGISTERED') {
+      throw new HttpError(409, 'Register your interest before inviting other members');
+    }
     const existing = await get('SELECT code FROM capital_readiness_invites WHERE id = ?', [id]);
     if (existing) return { code: existing.code };
     const code = randomBytes(16).toString('hex');
@@ -90,7 +95,9 @@ capitalReadinessRouter.post(memberPath + '/interest', requireAuth('member'), noS
         `SELECT i.id FROM capital_readiness_invites i
          JOIN members m ON m.id = i.id
          JOIN users u ON u.id = m.user_id
-         WHERE i.code = ? AND m.status = 'ACTIVE' AND u.status = 'ACTIVE'`, [code],
+         JOIN capital_readiness_interest interest ON interest.id = m.id
+         WHERE i.code = ? AND m.status = 'ACTIVE' AND u.status = 'ACTIVE'
+           AND interest.status = 'REGISTERED'`, [code],
       ) : null;
       if (code && (!invite || String(invite.id) === String(id))) {
         throw new HttpError(422, 'This invitation link is invalid for your account');
@@ -112,9 +119,72 @@ capitalReadinessRouter.patch(memberPath + '/interest/withdraw', requireAuth('mem
       "UPDATE capital_readiness_interest SET status = 'WITHDRAWN', updated_ms = ? WHERE id = ? AND status = 'REGISTERED'",
       [Date.now(), id],
     );
-    if (result.changes) await audit(req.user.id, 'CAPITAL_READINESS_INTEREST_WITHDRAWN', 'members', id);
+    if (result.changes) {
+      await run('DELETE FROM capital_readiness_preferences WHERE member_id = ?', [id]);
+      await audit(req.user.id, 'CAPITAL_READINESS_INTEREST_WITHDRAWN', 'members', id);
+    }
   });
   res.json(200, { status: 'WITHDRAWN' });
+});
+
+capitalReadinessRouter.get(memberPath + '/network', requireAuth('member'), noStore, async (req, res) => {
+  const memberId = await requireActiveMember(req);
+  const levels = await all(
+    `WITH RECURSIVE levels(id, depth) AS (
+       SELECT id, 1 FROM capital_readiness_interest WHERE referrer_id = ?
+       UNION ALL
+       SELECT i.id, l.depth + 1
+       FROM levels l JOIN capital_readiness_interest i ON i.referrer_id = l.id
+       WHERE l.depth < 3
+     )
+     SELECT l.depth, COUNT(*) AS total
+     FROM levels l JOIN capital_readiness_interest i ON i.id = l.id
+     WHERE i.status = 'REGISTERED' GROUP BY l.depth ORDER BY l.depth`,
+    [memberId],
+  );
+  res.json(200, { levels: levels.map(({ depth, total }) => ({ depth: Number(depth), total: Number(total) })) });
+});
+
+capitalReadinessRouter.get(memberPath + '/programmes', requireAuth('member'), noStore, async (req, res) => {
+  const memberId = await requireActiveMember(req);
+  const rows = await all(
+    'SELECT programme FROM capital_readiness_preferences WHERE member_id = ? ORDER BY programme',
+    [memberId],
+  );
+  res.json(200, { preferences: rows.map(row => row.programme) });
+});
+
+capitalReadinessRouter.patch(memberPath + '/programmes/:programme', requireAuth('member'), noStore, async (req, res, params) => {
+  const { programme } = params;
+  const selected = req.body?.selected;
+  if (!programmes.has(programme) || typeof selected !== 'boolean') {
+    throw new HttpError(400, 'Choose a programme and set an interest preference');
+  }
+  if (selected) requirePilot();
+  await atomic(async () => {
+    const memberId = await requireActiveMember(req, true);
+    let result;
+    if (selected) {
+      const interest = await get('SELECT status FROM capital_readiness_interest WHERE id = ?', [memberId]);
+      if (interest?.status !== 'REGISTERED') {
+        throw new HttpError(409, 'Register your interest before selecting a programme');
+      }
+      result = await run(
+        `INSERT INTO capital_readiness_preferences (member_id, programme, created_ms) VALUES (?, ?, ?)
+         ON CONFLICT (member_id, programme) DO NOTHING RETURNING member_id AS id`,
+        [memberId, programme, Date.now()],
+      );
+    } else {
+      result = await run(
+        'DELETE FROM capital_readiness_preferences WHERE member_id = ? AND programme = ?',
+        [memberId, programme],
+      );
+    }
+    if (result.changes) {
+      await audit(req.user.id, 'CAPITAL_READINESS_PREFERENCE_CHANGED', 'members', memberId, { programme, selected });
+    }
+  });
+  res.json(200, { programme, selected });
 });
 
 capitalReadinessRouter.get('/api/admin/capital-readiness', requireAuth('staff', 'admin'), noStore, async (req, res) => {
@@ -124,8 +194,12 @@ capitalReadinessRouter.get('/api/admin/capital-readiness', requireAuth('staff', 
      FROM capital_readiness_interest i JOIN members m ON m.id = i.id
      LEFT JOIN members s ON s.id = i.referrer_id ORDER BY i.updated_ms DESC, i.id DESC LIMIT 50`,
   );
+  const programmeTotals = await all(
+    'SELECT programme, COUNT(*) AS total FROM capital_readiness_preferences GROUP BY programme',
+  );
   res.json(200, {
     enabled: pilotEnabled(),
+    programme_totals: Object.fromEntries(programmeTotals.map(({ programme, total }) => [programme, Number(total)])),
     totals: Object.fromEntries(counts.map(({ status, total }) => [status, Number(total)])),
     recent,
   });

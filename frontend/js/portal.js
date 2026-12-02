@@ -56,9 +56,11 @@ document.getElementById('btnLogin').addEventListener('click', async () => {
     const res = await OBIT.post('/api/auth/login', { identifier, password });
     if (res.role !== 'member') throw new Error('This login is for members. Staff should use the admin console.');
     OBIT.saveSession('member', res.token);
-    if (new URLSearchParams(window.location.search).has('capital_ref')) {
-      document.getElementById('loginPassword').value = '';
-      await loadDashboard();
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('next') === 'capital' || query.has('capital_ref')) {
+      const destination = new URL('/capital/', window.location.origin);
+      if (query.has('capital_ref')) destination.searchParams.set('ref', query.get('capital_ref'));
+      window.location.assign(destination.href);
     } else {
       window.location.assign('index.html');
     }
@@ -70,7 +72,6 @@ document.getElementById('logoutLink').addEventListener('click', async (e) => {
   const token = OBIT.getSession('member');
   try { if (token) await OBIT.post('/api/auth/logout', {}, { token }); } catch {}
   OBIT.clearSession('member');
-  document.getElementById('capital-readiness').hidden = true;
   document.getElementById('loggedInView').style.display = 'none';
   document.getElementById('loggedOutView').style.display = '';
   document.getElementById('logoutLink').style.display = 'none';
@@ -126,7 +127,6 @@ async function loadDashboard() {
     document.getElementById('loggedOutView').style.display = 'none';
     document.getElementById('loggedInView').style.display = '';
     document.getElementById('logoutLink').style.display = '';
-    void loadCapitalReadiness();
   } catch (err) {
     OBIT.clearSession('member');
     showAlert(err.message);

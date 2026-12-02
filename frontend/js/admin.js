@@ -142,6 +142,7 @@ document.getElementById('logoutLink').addEventListener('click', (e) => {
   OBIT.clearSession('staff');
   document.getElementById('capitalAdminRows').replaceChildren();
   document.getElementById('capitalAdminStatus').textContent = '';
+  document.getElementById('capitalProgrammeTotals').textContent = '';
   document.getElementById('loggedInView').style.display = 'none';
   document.getElementById('loggedOutView').style.display = '';
   document.getElementById('logoutLink').style.display = 'none';
