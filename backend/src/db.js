@@ -83,8 +83,13 @@ function memberFinanceSchema() {
     .replaceAll('__INT__', DB_ENGINE === 'postgres' ? 'BIGINT' : 'INTEGER');
 }
 
+function capitalReadinessSchema() {
+  return fs.readFileSync(path.join(__dirname, '..', 'migrations', 'capital-readiness.sql'), 'utf8')
+    .replaceAll('__INT__', DB_ENGINE === 'postgres' ? 'BIGINT' : 'INTEGER');
+}
+
 export async function migrate() {
-  if (DB_ENGINE === 'sqlite') { sqliteMigrate(); sqlite.exec(commerceSchema()); sqlite.exec(membershipTransferSchema()); sqlite.exec(memberReferralSchema()); sqlite.exec(memberFinanceSchema()); return; }
+  if (DB_ENGINE === 'sqlite') { sqliteMigrate(); sqlite.exec(commerceSchema()); sqlite.exec(membershipTransferSchema()); sqlite.exec(memberReferralSchema()); sqlite.exec(memberFinanceSchema()); sqlite.exec(capitalReadinessSchema()); return; }
   const schema = fs.readFileSync(path.join(__dirname, '..', 'migrations', 'postgres.sql'), 'utf8');
   await pool.query(schema);
   await pool.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', 'application-review.sql'), 'utf8'));
@@ -97,6 +102,7 @@ export async function migrate() {
   await pool.query(membershipTransferSchema());
   await pool.query(memberReferralSchema());
   await pool.query(memberFinanceSchema());
+  await pool.query(capitalReadinessSchema());
 }
 
 function translateSql(input) {

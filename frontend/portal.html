@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261105-stacked-brand" />
-  <link rel="stylesheet" href="app.css?v=20261013-millionaires" />
+  <link rel="stylesheet" href="app.css?v=20261202-capital" />
 </head>
 <body>
   <header class="site-header" id="top">
@@ -124,6 +124,25 @@
           <dl class="kv" id="membershipSummary" style="margin-top:18px"></dl>
         </div>
 
+        <section class="card" style="margin-bottom:20px" id="capital-readiness" aria-labelledby="capitalHeading" hidden>
+          <h2 id="capitalHeading">Capital Readiness</h2>
+          <p id="capitalNotice">Tell the Cooperative whether you would like updates about a future member capital programme. This is a record of interest only. There is no offer, payment or commitment. See our <a href="privacy.html">privacy policy</a>.</p>
+          <p id="capitalStatus" role="status"></p>
+          <form id="capitalInterestForm" hidden>
+            <p id="capitalInviteNotice" hidden>You opened a member invitation. If you register interest, the Cooperative records who invited you.</p>
+            <p><label><input type="checkbox" required> I understand that this records interest only.</label></p>
+            <button class="btn btn-primary" type="submit">Register interest</button>
+          </form>
+          <button class="btn btn-secondary" type="button" id="capitalWithdraw" hidden>Withdraw interest</button>
+          <div id="capitalInvitePanel" hidden>
+            <h3>Invite an active member</h3>
+            <p id="capitalReferralCount"></p>
+            <button class="btn btn-secondary" type="button" id="capitalInvite">Create invitation link</button>
+            <label class="field" id="capitalInviteLinkField" hidden>Invitation link<input id="capitalInviteLink" readonly></label>
+            <button class="btn btn-secondary" type="button" id="capitalCopy" hidden>Copy invitation link</button>
+          </div>
+        </section>
+
         <section class="card" style="margin-bottom:20px" aria-labelledby="referralsHeading">
           <h2 id="referralsHeading">Refer a member and earn ₦500</h2>
           <p>Username, email or membership code is your referral code. Share it or the link below. The bonus is earned when the new member’s payment is confirmed and membership is approved.</p>
@@ -221,6 +240,7 @@
   <script src="js/config.js"></script>
   <script src="js/nav.js?v=20261101-menu"></script>
   <script src="js/api.js"></script>
-  <script src="js/portal.js?v=20261104-registration-login"></script>
+  <script src="js/capital-readiness.js"></script>
+  <script src="js/portal.js?v=20261202-capital"></script>
 </body>
 </html>
