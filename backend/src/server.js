@@ -40,6 +40,7 @@ const { memberFinanceRouter } = await import('./routes/member-finance.js');
 const { meRouter } = await import('./routes/me.js');
 const { adminRouter } = await import('./routes/admin.js');
 const { systemRouter } = await import('./routes/system.js');
+const { capitalReadinessRouter } = await import('./routes/capital-readiness.js');
 const { opportunitiesRouter } = await import('./routes/opportunities.js');
 const { devRouter } = await import('./routes/dev.js');
 const { handlePaymentWebhook } = await import('./routes/webhooks.js');
@@ -55,7 +56,7 @@ if (process.env.MARKET_MONNIFY_ACCEPTANCE === 'true') {
   await startMonnifyAcceptance();
 }
 
-const routers = [systemRouter, authRouter, applicationsRouter, kycRouter, paymentsRouter, membershipTransfersRouter, opportunitiesRouter, marketCommerceRouter, safePayRouter, memberFinanceRouter, meRouter, adminRouter];
+const routers = [systemRouter, authRouter, applicationsRouter, kycRouter, paymentsRouter, membershipTransfersRouter, capitalReadinessRouter, opportunitiesRouter, marketCommerceRouter, safePayRouter, memberFinanceRouter, meRouter, adminRouter];
 if (process.env.ENABLE_DEV_ROUTES === 'true') routers.push(devRouter);
 
 const allowedOrigins = new Set(

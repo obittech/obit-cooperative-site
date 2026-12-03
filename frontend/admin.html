@@ -75,8 +75,22 @@
           <button data-tab="withdrawals">Savings &amp; Withdrawals</button>
           <button data-tab="market">Market Listings</button>
           <button data-tab="reconciliation">Reconciliation</button>
+          <button data-tab="capital-readiness">Capital Readiness</button>
           <button data-tab="audit">Audit Log</button>
         </div>
+
+        <section id="panel-capital-readiness" class="card" style="display:none">
+          <h2>Capital Readiness</h2>
+          <p>Review non-binding member interest. This register has no payment or subscription records.</p>
+          <button type="button" class="btn btn-secondary" id="capitalRefresh">Load interest register</button>
+          <p id="capitalAdminStatus" role="status"></p>
+          <p id="capitalProgrammeTotals"></p>
+          <div class="table-wrap"><table class="app-table">
+            <caption>Latest 50 interest records</caption>
+            <thead><tr><th scope="col">Member</th><th scope="col">Invited by</th><th scope="col">Placements</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
+            <tbody id="capitalAdminRows"></tbody>
+          </table></div>
+        </section>
 
         <div id="panel-queue">
           <div class="card"><h2>Membership bank transfers</h2><p>Confirm only after checking the exact credit in the receiving bank account. A member's “I Have Paid” notification does not confirm payment.</p><div id="membershipTransfers"></div></div>
@@ -133,6 +147,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/api.js?v=20261110-security"></script>
-  <script src="js/market-aftercare.js?v=20261030-aftercare1"></script><script src="js/market-delivery.js?v=20261030-1"></script><script src="js/market-delivery-admin.js?v=20261030-1"></script><script src="js/market-video.js?v=20261030-1"></script><script src="js/market-video-admin.js?v=20261030-1"></script><script src="js/admin.js?v=20261110-security"></script>
+  <script src="js/capital-readiness.js?v=20261202-standalone"></script>
+  <script src="js/market-aftercare.js?v=20261030-aftercare1"></script><script src="js/market-delivery.js?v=20261030-1"></script><script src="js/market-delivery-admin.js?v=20261030-1"></script><script src="js/market-video.js?v=20261030-1"></script><script src="js/market-video-admin.js?v=20261030-1"></script><script src="js/admin.js?v=20261202-capital"></script>
 <script src="js/market-settlement-admin.js?v=20261105-1"></script><script src="js/supplier-csv.js?v=20261105-1"></script><script src="js/market-suppliers-admin.js?v=20261105-csv2"></script></body>
 </html>

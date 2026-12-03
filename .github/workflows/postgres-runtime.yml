@@ -38,6 +38,25 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/obit_ci
           PGSSL: disable
         run: npm run test:access
+      - name: Capital Readiness pilot (SQLite)
+        run: node --experimental-sqlite --test test/capital-readiness.test.js
+      - name: Capital Readiness pilot (PostgreSQL)
+        env:
+          CAPITAL_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/capital_readiness_test
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const database = new URL(process.env.CAPITAL_TEST_POSTGRES_URL);
+          database.pathname = '/postgres';
+          const client = new pg.Client({ connectionString: database.href });
+          await client.connect();
+          try {
+            await client.query('CREATE DATABASE capital_readiness_test');
+          } finally {
+            await client.end();
+          }
+          NODE
+          node --experimental-sqlite --test test/capital-readiness.test.js
       - name: Payment safety regression tests
         run: npm run test:payments
       - name: Membership and referral regression tests
