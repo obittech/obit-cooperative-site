@@ -1,27 +1,45 @@
-const sampleMembers = ['Member A', 'Member B', 'Member C', 'Member D', 'Member E', 'Member F', 'Member G', 'Member H'];
+const descriptions = {
+  unilevel: 'Connections follow direct invitations.',
+  binary: 'Each member has two branches. Additional placements fill the nearest available branch.',
+  matrix: 'Each member has three branches. Additional placements fill the nearest available branch.',
+  global: 'Positions show the pilot registration sequence for you and your referral network.',
+};
 
-export function sampleNetwork(model) {
-  if (model === 'unilevel') {
-    return {
-      description: 'Direct introductions share a level. A member can introduce any number of people.',
-      levels: [sampleMembers.slice(0, 4), sampleMembers.slice(4, 7), sampleMembers.slice(7)],
-    };
+export function renderNetwork(document, container, description, model, records) {
+  description.textContent = descriptions[model];
+  container.replaceChildren();
+  if (!records.length) {
+    const item = document.createElement('li');
+    item.textContent = 'No recorded positions yet.';
+    container.append(item);
+    return;
   }
-  if (model === 'global') {
-    return {
-      description: 'Everyone takes a position in one sequence.',
-      levels: sampleMembers.map(member => [member]),
-    };
+
+  const branches = new Map();
+  for (const position of records) {
+    const item = document.createElement('li');
+    const box = document.createElement('div');
+    box.className = 'network-box';
+    const name = document.createElement('strong');
+    name.textContent = position.member_code;
+    const detail = document.createElement('span');
+    const location = model === 'global' ? 'Position ' + position.ordinal
+      : position.parent_code ? 'Under ' + position.parent_code +
+        (model === 'unilevel' ? '' : ' · Branch ' + position.branch)
+        : 'Your position';
+    detail.textContent = location + (position.status === 'WITHDRAWN' ? ' · Withdrawn' : '');
+    box.append(name, detail);
+    item.append(box);
+    const parent = branches.get(position.parent_code);
+    if (parent) {
+      if (!parent.children) {
+        parent.children = document.createElement('ol');
+        parent.item.append(parent.children);
+      }
+      parent.children.append(item);
+    } else {
+      container.append(item);
+    }
+    branches.set(position.member_code, { item, children: null });
   }
-  const width = model === 'binary' ? 2 : 3;
-  const levels = [];
-  for (let offset = 0, capacity = width; offset < sampleMembers.length; offset += capacity, capacity *= width) {
-    levels.push(sampleMembers.slice(offset, offset + capacity));
-  }
-  return {
-    description: model === 'binary'
-      ? 'Each position has up to two branches. This example fills each level in order.'
-      : 'This example fills up to three positions below each member before adding another level.',
-    levels,
-  };
 }

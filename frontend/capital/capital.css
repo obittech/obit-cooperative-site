@@ -71,10 +71,15 @@ button:disabled { cursor: default; opacity: .62; }
 details { margin-top: 1rem; }
 summary { cursor: pointer; font-weight: 700; color: var(--green); }
 select { margin: .35rem .5rem; max-width: 100%; padding: .45rem; font: inherit; }
-.model-rows { padding-inline-start: 1.6rem; }
 footer.shell { padding-block: 1.2rem; color: var(--muted); }
 @media (min-width: 47rem) {
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
   .pair .panel { margin-block: 0; }
   .programme-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.model-rows, .model-rows ol { list-style: none; padding: 0; }
+.model-rows li { overflow-wrap: anywhere; }
+.model-rows ol { border-inline-start: 2px solid currentColor; margin-inline-start: .45rem; padding-inline-start: .55rem; }
+.model-rows ol ol ol { margin-inline-start: 0; padding-inline-start: 0; border: 0; }
+.model-rows .network-box { display: grid; gap: .2rem; padding: .45rem .6rem; border: 1px solid currentColor; border-radius: .4rem; }

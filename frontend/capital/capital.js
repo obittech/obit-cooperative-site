@@ -1,4 +1,4 @@
-import { sampleNetwork } from './network.mjs';
+import { renderNetwork } from './network.mjs';
 
 const element = id => document.getElementById(id);
 const workspace = element('workspace');
@@ -10,6 +10,7 @@ const programmeButtons = [...document.querySelectorAll('[data-programme]')];
 const requestUrl = new URL(window.location.href);
 let inviteCode = requestUrl.searchParams.get('ref');
 let dashboard;
+let placements = {};
 let preferences = new Set();
 let busy = false;
 
@@ -77,6 +78,8 @@ async function refresh(token) {
   preferences = new Set(programmes.preferences);
   render();
   showLevels(network.levels);
+  placements = network.placements;
+  showPlacements();
   signIn.hidden = true;
   workspace.hidden = false;
 }
@@ -162,19 +165,12 @@ for (const button of programmeButtons) {
   });
 }
 
-function renderSample() {
-  const sample = sampleNetwork(element('network-model').value);
-  element('model-description').textContent = sample.description;
-  const rows = sample.levels.map(group => {
-    const item = document.createElement('li');
-    item.textContent = group.join(', ');
-    return item;
-  });
-  element('model-rows').replaceChildren(...rows);
+function showPlacements() {
+  const model = element('network-model').value;
+  renderNetwork(document, element('model-rows'), element('model-description'), model, placements[model] || []);
 }
 
-element('network-model').addEventListener('change', renderSample);
-renderSample();
+element('network-model').addEventListener('change', showPlacements);
 
 const memberToken = OBIT.getSession('member');
 if (memberToken) {

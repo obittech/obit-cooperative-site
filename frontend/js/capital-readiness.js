@@ -19,7 +19,11 @@ if (capitalAdminRefresh) {
       for (const record of result.recent) {
         const row = rows.insertRow();
         const date = new Date(Number(record.updated_ms)).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
-        for (const value of [record.member_code, record.referrer_code || 'Direct', record.status === 'REGISTERED' ? 'Registered' : 'Withdrawn', date]) {
+        const placement = record.placements.map(({ model, ordinal, parent_code, branch }) =>
+          model === 'global' ? 'Global line #' + ordinal
+            : model + ' · ' + (parent_code ? parent_code + (model === 'unilevel' ? '' : ' / ' + branch) : 'Root'),
+        ).join('; ');
+        for (const value of [record.member_code, record.referrer_code || 'Direct', placement || 'No placement', record.status === 'REGISTERED' ? 'Registered' : 'Withdrawn', date]) {
           row.insertCell().textContent = value;
         }
       }
