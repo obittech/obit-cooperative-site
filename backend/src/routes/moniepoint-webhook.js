@@ -4,6 +4,7 @@ import { HttpError, readRawBody } from '../router.js';
 
 const events = new Set([
   'V1_POS_PURCHASE_TRANSACTION',
+  'V1_POS_COLLECTION_TRANSACTION',
   'V1_POS_TRANSFER_TRANSACTION',
   'V1_POS_CARD_TRANSFER_TRANSACTION',
   'V1_TRANSFER_TRANSACTION',
