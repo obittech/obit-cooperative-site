@@ -57,17 +57,20 @@ export function sendJson(res, status, body) {
 
 // Webhook routes must verify an HMAC signature over the *raw* body, so they
 // read raw text themselves rather than going through readJsonBody.
-export function readRawBody(req) {
+export function readRawBody(req, { asBuffer = false } = {}) {
   return new Promise((resolve, reject) => {
-    let data = '';
+    const chunks = [];
     let size = 0;
     const LIMIT = 1_000_000;
     req.on('data', (chunk) => {
-      size += chunk.length;
+      size += Buffer.byteLength(chunk);
       if (size > LIMIT) { reject(new HttpError(413, 'Payload too large')); req.destroy(); return; }
-      data += chunk;
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     });
-    req.on('end', () => resolve(data));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      resolve(asBuffer ? body : body.toString('utf8'));
+    });
     req.on('error', reject);
   });
 }
