@@ -352,9 +352,35 @@ async function refreshReconciliation(token) {
   document.getElementById('stalePaymentsBody').innerHTML = rec.stale_pending_payments.map((p) =>
     `<tr><td>${p.reference}</td><td>₦${p.amount}</td><td>${p.provider}</td><td>${p.created_at}</td></tr>`
   ).join('') || `<tr><td colspan="4" class="muted-note">None.</td></tr>`;
-  document.getElementById('stuckWebhooksBody').innerHTML = rec.stuck_webhooks.map((w) =>
-    `<tr><td>${w.provider}</td><td>${w.event_id}</td><td>${w.received_at}</td></tr>`
-  ).join('') || `<tr><td colspan="3" class="muted-note">None.</td></tr>`;
+  const webhookBody = document.getElementById('stuckWebhooksBody');
+  webhookBody.replaceChildren();
+  const seenMoniepoint = new Set();
+  for (const event of rec.stuck_webhooks) {
+    let label = event.event_id;
+    if (event.provider === 'moniepoint') {
+      let payment;
+      try { payment = JSON.parse(event.payload_json); } catch { payment = null; }
+      if (payment?.transactionReference) {
+        if (seenMoniepoint.has(payment.transactionReference)) continue;
+        seenMoniepoint.add(payment.transactionReference);
+        const amount = (payment.amountKobo / 100).toLocaleString('en-NG', {
+          style: 'currency', currency: 'NGN',
+        });
+        label = [payment.transactionReference, payment.merchantReference, amount,
+          payment.reportedStatus, 'Awaiting verification'].filter(Boolean).join(' · ');
+      }
+    }
+    const row = webhookBody.insertRow();
+    for (const value of [event.provider, label, event.received_at]) {
+      row.insertCell().textContent = value;
+    }
+  }
+  if (!webhookBody.rows.length) {
+    const cell = webhookBody.insertRow().insertCell();
+    cell.colSpan = 3;
+    cell.className = 'muted-note';
+    cell.textContent = 'None.';
+  }
 }
 
 async function refreshAudit(token) {
