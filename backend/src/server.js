@@ -42,6 +42,7 @@ const { adminRouter } = await import('./routes/admin.js');
 const { systemRouter } = await import('./routes/system.js');
 const { opportunitiesRouter } = await import('./routes/opportunities.js');
 const { devRouter } = await import('./routes/dev.js');
+const { handleMoniepointWebhook } = await import('./routes/moniepoint-webhook.js');
 const { handlePaymentWebhook } = await import('./routes/webhooks.js');
 const { marketCommerceRouter } = await import('./routes/market-commerce.js');
 const { safePayRouter } = await import('./routes/safepay.js');
@@ -104,7 +105,8 @@ const server = http.createServer(async (req, res) => {
     if(pathname==='/api/webhooks/market/monnify'&&req.method==='POST'){await handleMarketPaymentWebhook(req,res);return;}
     const webhookMatch = WEBHOOK_PATTERN.exec(pathname);
     if (webhookMatch && req.method === 'POST') {
-      await handlePaymentWebhook(req, res, { provider: webhookMatch[1] });
+      if (webhookMatch[1] === 'moniepoint') await handleMoniepointWebhook(req, res);
+      else await handlePaymentWebhook(req, res, { provider: webhookMatch[1] });
       return;
     }
     const safePayWebhookMatch = SAFEPAY_WEBHOOK_PATTERN.exec(pathname);
