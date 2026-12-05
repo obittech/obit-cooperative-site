@@ -60,3 +60,22 @@ test('relay accepts only the JSON media type for positive receiver receipts',asy
   assert.equal((await relay(incoming(),relayEnv,async()=>new Response(body,{headers:{'Content-Type':'application/json'}}))).status,502);
  }
 });
+
+test('relay rejects oversized or malformed UTF-8 receiver acknowledgements',async()=>{
+ const incoming=()=>new Request('https://relay.test/webhooks/whatsapp',signed(event()));
+ const headers={'Content-Type':'application/json'};
+ let cancelled=false;
+ const prefix=new TextEncoder().encode('{"received":true,"padding":"');
+ const chunk=new Uint8Array(131072).fill(120);
+ let index=0;
+ const stream=new ReadableStream({pull(controller){
+  if(index++===0)controller.enqueue(prefix);
+  else if(index<=3)controller.enqueue(chunk);
+  else {controller.enqueue(new TextEncoder().encode('"}'));controller.close()}
+ },cancel(){cancelled=true}});
+ assert.equal((await relay(incoming(),relayEnv,async()=>new Response(stream,{headers}))).status,502);
+ assert.equal(cancelled,true);
+ const invalid=new Uint8Array([...new TextEncoder().encode('{"received":true,"padding":"'),255,...new TextEncoder().encode('"}')]);
+ assert.equal((await relay(incoming(),relayEnv,async()=>new Response(invalid,{headers}))).status,502);
+ assert.equal((await relay(incoming(),relayEnv,async()=>new Response('{"received":true}',{headers}))).status,200);
+});
