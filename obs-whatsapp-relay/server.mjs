@@ -22,7 +22,7 @@ export async function relay(request,env,fetcher=fetch){
  const signature=request.headers.get('x-hub-signature-256');if(!await waSignatureValid(raw,signature,env.META_APP_SECRET))return plain('Forbidden',401);
  try{const response=await fetcher(siteOrigin+'/api/whatsapp/receive',{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':signature,'OAI-Sites-Authorization':'Bearer '+env.OBS_SERVICE_TOKEN},body:raw,redirect:'manual',signal:AbortSignal.timeout(15000)});
   // Never acknowledge until the durable receiver accepted the event. Meta can retry failures.
-  if(response.status!==200||!response.headers.get('content-type')?.startsWith('application/json'))return plain('Receiver unavailable',502);
+  if(response.status!==200||response.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')return plain('Receiver unavailable',502);
   const result=await response.json();return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
  }catch{return plain('Receiver unavailable',502)}
 }
