@@ -6,3 +6,28 @@ test('relay rejects bad signatures and only forwards to fixed receiver without f
 test('relay never acknowledges failed durable storage or leaks upstream errors',async()=>{const incoming=()=>new Request('https://relay.test/webhooks/whatsapp',signed(event()));assert.equal((await relay(incoming(),relayEnv,async()=>new Response('private error',{status:503}))).status,502);assert.equal(await(await relay(incoming(),relayEnv,async()=>{throw Error('private')})).text(),'Receiver unavailable')});
 
 test('relay does not mistake a sign-in page for durable delivery',async()=>{const incoming=new Request('https://relay.test/webhooks/whatsapp',signed(event()));assert.equal((await relay(incoming,relayEnv,async()=>new Response('<html>Sign in</html>',{headers:{'Content-Type':'text/html'}}))).status,502)});
+
+
+/* Opt-in deployment diagnostic. Empty batch: no phone numbers, contacts,
+   message IDs, or customer content. Never print credentials or upstream bodies. */
+test('opt-in signed empty batch reaches the deployed CRM receiver',
+  {skip: process.env.OBS_VERIFY_RECEIVER_EMPTY_EVENT !== '1'},
+  async (t) => {
+    const env=process.env;
+    assert.ok(['META_APP_SECRET','WHATSAPP_VERIFY_TOKEN','OBS_SERVICE_TOKEN'].every(key=>Boolean(env[key])),
+      'Receiver diagnostic credentials not available in this build environment');
+    const raw=JSON.stringify({object:'whatsapp_business_account',entry:[]});
+    const signature='sha256='+createHmac('sha256',env.META_APP_SECRET).update(raw).digest('hex');
+    let upstreamStatus=0;
+    const req=new Request('https://relay.test/webhooks/whatsapp',{
+      method:'POST',headers:{'x-hub-signature-256':signature,'content-type':'application/json'},body:raw
+    });
+    const response=await relay(req,env,async(url,options)=>{
+      const upstream=await fetch(url,options);
+      upstreamStatus=upstream.status;
+      return upstream;
+    });
+    t.diagnostic('Receiver HTTP status: '+upstreamStatus+'; relay HTTP status: '+response.status);
+    assert.equal(response.status,200,'Receiver did not acknowledge the signed empty batch');
+    assert.equal(await response.text(),'EVENT_RECEIVED');
+  });
