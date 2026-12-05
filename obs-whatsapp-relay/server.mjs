@@ -6,6 +6,10 @@ const siteOrigin='https://obit-business-system-owned.obittechnologies2021.chatgp
 export async function relay(request,env,fetcher=fetch){
  const url=new URL(request.url);const plain=(body,status=200)=>new Response(body,{status,headers:{'Content-Type':'text/plain','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
  if(url.pathname==='/health')return request.method==='GET'?plain('OK'):plain('Method not allowed',405);
+ if(url.pathname==='/ready'){
+  if(request.method!=='GET')return plain('Method not allowed',405);
+  return env.META_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN&&env.OBS_SERVICE_TOKEN?plain('Ready'):plain('Not ready',503);
+ }
  if(url.pathname!=='/webhooks/whatsapp')return plain('Not found',404);
  if(!env.META_APP_SECRET||!env.WHATSAPP_VERIFY_TOKEN||!env.OBS_SERVICE_TOKEN)return plain('Setup required',503);
  if(request.method==='GET'){
