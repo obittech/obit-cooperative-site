@@ -31,3 +31,19 @@ test('opt-in signed empty batch reaches the deployed CRM receiver',
     assert.equal(response.status,200,'Receiver did not acknowledge the signed empty batch');
     assert.equal(await response.text(),'EVENT_RECEIVED');
   });
+
+// Readiness reports configuration presence only; never calls the receiver or exposes credentials.
+test('relay distinguishes liveness from configuration readiness',async()=>{
+ const u='https://relay.test/ready';
+ const noNetwork=()=>{throw Error('readiness must not contact the receiver')};
+ const healthy=await relay(new Request(u),relayEnv,noNetwork);
+ assert.equal(healthy.status,200);assert.equal(await healthy.text(),'Ready');
+ assert.equal(healthy.headers.get('cache-control'),'no-store');
+ for(const key of Object.keys(relayEnv)){
+  const missing={...relayEnv};delete missing[key];
+  const response=await relay(new Request(u),missing,noNetwork);
+  assert.equal(response.status,503);assert.equal(await response.text(),'Not ready');
+ }
+ assert.equal((await relay(new Request('https://relay.test/health'),{},noNetwork)).status,200);
+ assert.equal((await relay(new Request(u,{method:'POST'}),relayEnv,noNetwork)).status,405);
+});
