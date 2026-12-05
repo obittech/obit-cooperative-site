@@ -7,6 +7,6 @@ export async function waSignatureValid(raw,signature,secret){
 }
 export async function waReadBody(request,max=262144){
  const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0;const parts=[];
- while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error('too-large')}parts.push(value)}
+ while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){void reader.cancel().catch(()=>{});throw Error('too-large')}parts.push(value)}
  const raw=new Uint8Array(size);let offset=0;for(const part of parts){raw.set(part,offset);offset+=part.length}return raw;
 }
