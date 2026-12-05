@@ -23,7 +23,8 @@ export async function relay(request,env,fetcher=fetch){
  try{const response=await fetcher(siteOrigin+'/api/whatsapp/receive',{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':signature,'OAI-Sites-Authorization':'Bearer '+env.OBS_SERVICE_TOKEN},body:raw,redirect:'manual',signal:AbortSignal.timeout(15000)});
   // Never acknowledge until the durable receiver accepted the event. Meta can retry failures.
   if(response.status!==200||response.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')return plain('Receiver unavailable',502);
-  const result=await response.json();return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
+  // Bound acknowledgement memory even when the receiver omits Content-Length.
+  const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await waReadBody(response,262144)));return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
  }catch{return plain('Receiver unavailable',502)}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
