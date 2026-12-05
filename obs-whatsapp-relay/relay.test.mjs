@@ -47,3 +47,16 @@ test('relay distinguishes liveness from configuration readiness',async()=>{
  assert.equal((await relay(new Request('https://relay.test/health'),{},noNetwork)).status,200);
  assert.equal((await relay(new Request(u,{method:'POST'}),relayEnv,noNetwork)).status,405);
 });
+
+test('relay accepts only the JSON media type for positive receiver receipts',async()=>{
+ const incoming=()=>new Request('https://relay.test/webhooks/whatsapp',signed(event()));
+ for(const type of ['application/jsonp','application/json-invalid','text/html']){
+  assert.equal((await relay(incoming(),relayEnv,async()=>new Response('{"received":true}',{headers:{'Content-Type':type}}))).status,502);
+ }
+ for(const type of ['application/json','application/json; charset=utf-8','Application/JSON']){
+  assert.equal(await(await relay(incoming(),relayEnv,async()=>new Response('{"received":true}',{headers:{'Content-Type':type}}))).text(),'EVENT_RECEIVED');
+ }
+ for(const body of ['{"received":false}','invalid']){
+  assert.equal((await relay(incoming(),relayEnv,async()=>new Response(body,{headers:{'Content-Type':'application/json'}}))).status,502);
+ }
+});
