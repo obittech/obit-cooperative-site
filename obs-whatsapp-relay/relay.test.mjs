@@ -79,3 +79,21 @@ test('relay rejects oversized or malformed UTF-8 receiver acknowledgements',asyn
  assert.equal((await relay(incoming(),relayEnv,async()=>new Response(invalid,{headers}))).status,502);
  assert.equal((await relay(incoming(),relayEnv,async()=>new Response('{"received":true}',{headers}))).status,200);
 });
+
+test('rejected receiver responses release unread upstream bodies',async()=>{
+ const incoming=()=>new Request('https://relay.test/webhooks/whatsapp',signed(event()));
+ for(const [status,type] of [[503,'application/json'],[200,'text/html'],[302,'application/json']]){
+  let cancelled=false;
+  const stream=new ReadableStream({pull(c){c.enqueue(new Uint8Array(1024))},cancel(){cancelled=true;return new Promise(()=>{})}});
+  const response=await relay(incoming(),relayEnv,async()=>new Response(stream,{status,headers:{'Content-Type':type}}));
+  assert.equal(response.status,502);
+  assert.equal(await response.text(),'Receiver unavailable');
+  assert.equal(cancelled,true);
+ }
+});
+test('receiver cancellation failures do not leak or reject the webhook request',async()=>{
+ const incoming=new Request('https://relay.test/webhooks/whatsapp',signed(event()));
+ const stream=new ReadableStream({cancel(){throw Error('private error')}});
+ assert.equal((await relay(incoming,relayEnv,async()=>new Response(stream,{status:503}))).status,502);
+ await new Promise(resolve=>setImmediate(resolve));
+});
