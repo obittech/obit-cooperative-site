@@ -140,6 +140,9 @@ adminMfaForm.addEventListener('submit', async event => {
 document.getElementById('logoutLink').addEventListener('click', (e) => {
   e.preventDefault();
   OBIT.clearSession('staff');
+  document.getElementById('capitalAdminRows').replaceChildren();
+  document.getElementById('capitalAdminStatus').textContent = '';
+  document.getElementById('capitalProgrammeTotals').textContent = '';
   document.getElementById('loggedInView').style.display = 'none';
   document.getElementById('loggedOutView').style.display = '';
   document.getElementById('logoutLink').style.display = 'none';
@@ -148,7 +151,7 @@ document.getElementById('logoutLink').addEventListener('click', (e) => {
 document.querySelectorAll('.tab-row [data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab-row [data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-    ['queue', 'withdrawals', 'market', 'reconciliation', 'audit'].forEach((name) => {
+    ['queue', 'withdrawals', 'market', 'reconciliation', 'capital-readiness', 'audit'].forEach((name) => {
       document.getElementById(`panel-${name}`).style.display = name === btn.dataset.tab ? '' : 'none';
     });
   });

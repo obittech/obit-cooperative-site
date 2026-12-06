@@ -56,7 +56,14 @@ document.getElementById('btnLogin').addEventListener('click', async () => {
     const res = await OBIT.post('/api/auth/login', { identifier, password });
     if (res.role !== 'member') throw new Error('This login is for members. Staff should use the admin console.');
     OBIT.saveSession('member', res.token);
-    window.location.assign('index.html');
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('next') === 'capital' || query.has('capital_ref')) {
+      const destination = new URL('/capital/', window.location.origin);
+      if (query.has('capital_ref')) destination.searchParams.set('ref', query.get('capital_ref'));
+      window.location.assign(destination.href);
+    } else {
+      window.location.assign('index.html');
+    }
   } catch (err) { showAlert(err.message); }
 });
 
