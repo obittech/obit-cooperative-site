@@ -39,15 +39,27 @@ export async function relay(request,env,fetcher=fetch){
   const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await waReadBody(response,262144)));return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
  }catch{return plain('Receiver unavailable',502)}
 }
-export function createRelayServer(env=process.env,fetcher=fetch){
+// Fixed event names only. Never emit URLs, request bodies, headers or error objects.
+export function createRelayDiagnostics(write=line=>console.info(line),now=Date.now){
+ const last=new Map();
+ return event=>{
+  if(!['startup','receiver_unavailable','not_ready','request_error'].includes(event))return;
+  const time=now();
+  if(event!=='startup'&&last.has(event)&&time-last.get(event)<60000)return;
+  last.set(event,time);
+  try{write(JSON.stringify({component:'whatsapp-relay',event}))}catch{}
+ };
+}
+export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=createRelayDiagnostics()){
  const server=createServer(async(req,res)=>{try{
   // Bound raw request bodies before constructing the Fetch request.
   const rejectOversize=()=>{res.writeHead(413,{'Connection':'close'});res.end('Payload too large')};
   if(Number(req.headers['content-length'])>262144){rejectOversize();return}
   const parts=[];let size=0;for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>262144){rejectOversize();return}parts.push(part)}
   const request=new Request('https://relay.invalid'+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(parts)});
-  const response=await relay(request,env,fetcher);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
- }catch{res.writeHead(503);res.end('Service unavailable')}});
+  const response=await relay(request,env,fetcher);if(response.status===502)diagnostic('receiver_unavailable');else if(response.status===503)diagnostic('not_ready');res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
+ }catch{diagnostic('request_error');res.writeHead(503);res.end('Service unavailable')}});
+ server.once('listening',()=>diagnostic('startup'));
  server.requestTimeout=20000;server.headersTimeout=10000;return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
