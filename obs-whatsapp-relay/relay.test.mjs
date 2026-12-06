@@ -97,3 +97,20 @@ test('receiver cancellation failures do not leak or reject the webhook request',
  assert.equal((await relay(incoming,relayEnv,async()=>new Response(stream,{status:503}))).status,502);
  await new Promise(resolve=>setImmediate(resolve));
 });
+
+import {waReadBody} from './signature.mjs';
+test('oversized body rejection does not wait for stalled cancellation',async()=>{
+ let cancelled=false;
+ const body=new ReadableStream({start(c){c.enqueue(new Uint8Array(262145))},cancel(){cancelled=true;return new Promise(()=>{})}});
+ let timer;
+ try{await assert.rejects(Promise.race([waReadBody({body}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('cancellation stalled')),200)})]),/too-large/);assert.equal(cancelled,true)}finally{clearTimeout(timer)}
+});
+test('rejected cancellation is handled without unhandled rejection',async()=>{
+ const body=new ReadableStream({start(c){c.enqueue(new Uint8Array(5))},cancel(){throw Error('private error')}});
+ await assert.rejects(waReadBody({body},4),/too-large/);
+ await new Promise(resolve=>setImmediate(resolve));
+});
+test('normal and exact-limit bodies preserved',async()=>{
+ assert.deepEqual(await waReadBody(new Response(new Uint8Array([1,2,3])),3),new Uint8Array([1,2,3]));
+ assert.equal((await waReadBody(new Response(null))).length,0);
+});
