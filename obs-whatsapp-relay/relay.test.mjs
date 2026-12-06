@@ -117,3 +117,5 @@ test('normal and exact-limit bodies preserved',async()=>{
 
 import './native-http.test.mjs';
 import './declared-length.test.mjs';
+
+import './diagnostics.test.mjs';
