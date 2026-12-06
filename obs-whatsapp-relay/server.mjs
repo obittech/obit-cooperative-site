@@ -52,15 +52,6 @@ export function createRelayDiagnostics(write=line=>console.info(line),now=Date.n
 }
 export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=createRelayDiagnostics()){
  const server=createServer(async(req,res)=>{try{
-  // Reject unsupported routes/methods before waiting for an untrusted upload.
-  // Keep the same URL normalization used by the Fetch request below.
-  const path=new URL('https://relay.invalid'+req.url).pathname;
-  const allow=path==='/webhooks/whatsapp'?['GET','POST']:['/health','/ready'].includes(path)?['GET']:null;
-  if(!allow||!allow.includes(req.method)){
-   const headers={'Connection':'close','Content-Type':'text/plain','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
-   if(allow)headers.Allow=allow.join(', ');
-   res.writeHead(allow?405:404,headers);res.end(allow?'Method not allowed':'Not found');return;
-  }
   // Bound raw request bodies before constructing the Fetch request.
   const rejectOversize=()=>{res.writeHead(413,{'Connection':'close'});res.end('Payload too large')};
   if(Number(req.headers['content-length'])>262144){rejectOversize();return}
