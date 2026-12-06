@@ -121,3 +121,5 @@ import './declared-length.test.mjs';
 import './diagnostics.test.mjs';
 
 import './retry.test.mjs';
+
+import './routing.test.mjs';
