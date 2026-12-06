@@ -31,13 +31,18 @@ export async function relay(request,env,fetcher=fetch){
   const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await waReadBody(response,262144)));return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
  }catch{return plain('Receiver unavailable',502)}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+export function createRelayServer(env=process.env,fetcher=fetch){
  const server=createServer(async(req,res)=>{try{
   // Bound raw request bodies before constructing the Fetch request.
-  const parts=[];let size=0;for await(const part of req){size+=part.length;if(size>262144){res.writeHead(413);res.end('Payload too large');return}parts.push(part)}
+  const rejectOversize=()=>{res.writeHead(413,{'Connection':'close'});res.end('Payload too large')};
+  if(Number(req.headers['content-length'])>262144){rejectOversize();return}
+  const parts=[];let size=0;for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>262144){rejectOversize();return}parts.push(part)}
   const request=new Request('https://relay.invalid'+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(parts)});
-  const response=await relay(request,process.env);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
+  const response=await relay(request,env,fetcher);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
  }catch{res.writeHead(503);res.end('Service unavailable')}});
- server.requestTimeout=20000;server.headersTimeout=10000;server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
+ server.requestTimeout=20000;server.headersTimeout=10000;return server;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const server=createRelayServer();server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
  process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
 }

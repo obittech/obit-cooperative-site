@@ -114,3 +114,5 @@ test('normal and exact-limit bodies preserved',async()=>{
  assert.deepEqual(await waReadBody(new Response(new Uint8Array([1,2,3])),3),new Uint8Array([1,2,3]));
  assert.equal((await waReadBody(new Response(null))).length,0);
 });
+
+import './native-http.test.mjs';
