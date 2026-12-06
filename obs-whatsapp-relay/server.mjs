@@ -27,6 +27,14 @@ export async function relay(request,env,fetcher=fetch){
    void response.body?.cancel().catch(()=>{});
    return plain('Receiver unavailable',502);
   }
+  // Reject a declared oversized unencoded receipt before waiting for its body.
+  // Encoded responses still use the decoded streaming limit below.
+  const encoding=response.headers.get('content-encoding')?.trim().toLowerCase();
+  const declared=response.headers.get('content-length');
+  if((!encoding||encoding==='identity')&&declared!==null&&/^\d+$/.test(declared)&&Number(declared)>262144){
+   void response.body?.cancel().catch(()=>{});
+   return plain('Receiver unavailable',502);
+  }
   // Bound acknowledgement memory even when the receiver omits Content-Length.
   const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await waReadBody(response,262144)));return result?.received===true?plain('EVENT_RECEIVED'):plain('Receiver unavailable',502);
  }catch{return plain('Receiver unavailable',502)}
