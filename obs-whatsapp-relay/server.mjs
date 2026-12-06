@@ -34,7 +34,7 @@ export async function relay(request,env,fetcher=fetch){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const server=createServer(async(req,res)=>{try{
   // Bound raw request bodies before constructing the Fetch request.
-  const parts=[];let size=0;for await(const part of req){size+=part.length;if(size>262144){res.writeHead(413);res.end('Payload too large');return}parts.push(part)}
+  const parts=[];let size=0;for await(const part of req){size+=part.length;if(size>262144){res.writeHead(413,{'Connection':'close'});res.end('Payload too large');return}parts.push(part)}
   const request=new Request('https://relay.invalid'+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(parts)});
   const response=await relay(request,process.env);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
  }catch{res.writeHead(503);res.end('Service unavailable')}});
