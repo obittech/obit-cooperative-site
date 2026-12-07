@@ -147,3 +147,5 @@ test('opt-in signed empty batch traverses the public relay and CRM receiver',
  });
 
 import './early-auth.test.mjs';
+
+import './bodyless.test.mjs';
