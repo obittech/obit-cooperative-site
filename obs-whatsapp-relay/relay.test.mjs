@@ -176,3 +176,5 @@ test('incomplete signed uploads expire promptly without blocking valid delivery'
   assert.equal(result.status,200);assert.equal(await result.text(),'EVENT_RECEIVED');assert.equal(calls,1);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });
+
+import './expect-continue.test.mjs';
