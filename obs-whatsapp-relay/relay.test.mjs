@@ -178,3 +178,5 @@ test('incomplete signed uploads expire promptly without blocking valid delivery'
 });
 
 import './expect-continue.test.mjs';
+
+import './nonempty-retry.test.mjs';
