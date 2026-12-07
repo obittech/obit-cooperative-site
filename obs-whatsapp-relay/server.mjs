@@ -52,7 +52,7 @@ export function createRelayDiagnostics(write=line=>console.info(line),now=Date.n
 }
 export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=createRelayDiagnostics()){
  // Check expired uploads every second rather than the Node default 30-second cadence.
- const server=createServer({requestTimeout:20000,headersTimeout:10000,connectionsCheckingInterval:1000},async(req,res)=>{try{
+ const handle=async(req,res,expectContinue=false)=>{try{
   // Reject unsupported routes/methods before waiting for an untrusted upload.
   // Keep the same URL normalization used by the Fetch request below.
   const path=new URL('https://relay.invalid'+req.url).pathname;
@@ -75,10 +75,14 @@ export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=creat
   if(req.method==='POST'&&env.META_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN&&env.OBS_SERVICE_TOKEN&&!/^sha256=[a-f0-9]{64}$/.test(req.headers['x-hub-signature-256']||'')){
    res.writeHead(401,{'Connection':'close','Content-Type':'text/plain','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end('Forbidden');return;
   }
+  // Invite the upload only after the route, configuration, size and signature-shape checks.
+  if(expectContinue&&req.method==='POST')res.writeContinue();
   const parts=[];let size=0;for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>262144){rejectOversize();return}parts.push(part)}
   const request=new Request('https://relay.invalid'+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(parts)});
   const response=await relay(request,env,fetcher);if(response.status===502)diagnostic('receiver_unavailable');else if(response.status===503)diagnostic('not_ready');res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
- }catch{diagnostic('request_error');res.writeHead(503);res.end('Service unavailable')}});
+ }catch{diagnostic('request_error');res.writeHead(503);res.end('Service unavailable')}};
+ const server=createServer({requestTimeout:20000,headersTimeout:10000,connectionsCheckingInterval:1000},(req,res)=>handle(req,res));
+ server.on('checkContinue',(req,res)=>handle(req,res,true));
  server.once('listening',()=>diagnostic('startup'));
  return server;
 }
