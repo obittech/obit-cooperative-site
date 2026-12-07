@@ -51,7 +51,8 @@ export function createRelayDiagnostics(write=line=>console.info(line),now=Date.n
  };
 }
 export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=createRelayDiagnostics()){
- const server=createServer(async(req,res)=>{try{
+ // Check expired uploads every second rather than the Node default 30-second cadence.
+ const server=createServer({requestTimeout:20000,headersTimeout:10000,connectionsCheckingInterval:1000},async(req,res)=>{try{
   // Reject unsupported routes/methods before waiting for an untrusted upload.
   // Keep the same URL normalization used by the Fetch request below.
   const path=new URL('https://relay.invalid'+req.url).pathname;
@@ -79,7 +80,7 @@ export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=creat
   const response=await relay(request,env,fetcher);if(response.status===502)diagnostic('receiver_unavailable');else if(response.status===503)diagnostic('not_ready');res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
  }catch{diagnostic('request_error');res.writeHead(503);res.end('Service unavailable')}});
  server.once('listening',()=>diagnostic('startup'));
- server.requestTimeout=20000;server.headersTimeout=10000;return server;
+ return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const server=createRelayServer();server.listen(Number(process.env.PORT)||10000,'0.0.0.0');
