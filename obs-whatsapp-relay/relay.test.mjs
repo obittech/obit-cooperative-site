@@ -123,3 +123,25 @@ import './diagnostics.test.mjs';
 import './retry.test.mjs';
 
 import './routing.test.mjs';
+
+/* Opt-in, public ingress verification. Fixed existing relay origin, empty
+   batch only. No contact IDs, phone numbers or customer messages. */
+test('opt-in signed empty batch traverses the public relay and CRM receiver',
+ {skip:process.env.OBS_VERIFY_RECEIVER_EMPTY_EVENT!=='1',timeout:60000},
+ async(t)=>{
+  const secret=process.env.META_APP_SECRET;
+  assert.ok(secret,'Diagnostic signing configuration unavailable');
+  const url='https://obit-obs-whatsapp-relay.onrender.com/webhooks/whatsapp';
+  const raw=JSON.stringify({object:'whatsapp_business_account',entry:[]});
+  const post=signature=>fetch(url,{method:'POST',redirect:'manual',
+   headers:{'content-type':'application/json','x-hub-signature-256':signature},
+   body:raw,signal:AbortSignal.timeout(25000)});
+  const invalid=await post('sha256='+'0'.repeat(64));
+  assert.equal(invalid.status,401,'Public ingress did not reject invalid signature');
+  assert.equal(await invalid.text(),'Forbidden');
+  const signature='sha256='+createHmac('sha256',secret).update(raw).digest('hex');
+  const valid=await post(signature);
+  t.diagnostic('Public ingress invalid signature HTTP '+invalid.status+'; signed empty event HTTP '+valid.status);
+  assert.equal(valid.status,200,'Public relay did not acknowledge signed empty event');
+  assert.equal(await valid.text(),'EVENT_RECEIVED');
+ });
