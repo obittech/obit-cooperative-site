@@ -30,7 +30,7 @@ test('native HTTP size rejection closes connection and preserves healthy authent
   assert.equal((await fetch(base+'/health')).status,200);
   // A chunked sender need not finish uploading before the limit is enforced.
   const chunk=Buffer.alloc(limit+1,120);
-  const chunked=await rawExchange(port,[header+'Transfer-Encoding: chunked\r\n\r\n',chunk.length.toString(16)+'\r\n',chunk,'\r\n']);
+  const chunked=await rawExchange(port,[header+'X-Hub-Signature-256: sha256='+'0'.repeat(64)+'\r\nTransfer-Encoding: chunked\r\n\r\n',chunk.length.toString(16)+'\r\n',chunk,'\r\n']);
   assert.match(chunked,/^HTTP\/1\.1 413 /);assert.match(chunked,/\r\nConnection: close\r\n/i);
   assert.equal((await fetch(base+'/health')).status,200);assert.equal(calls,0);
   const raw=Buffer.alloc(limit,120);
