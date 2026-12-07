@@ -145,3 +145,5 @@ test('opt-in signed empty batch traverses the public relay and CRM receiver',
   assert.equal(valid.status,200,'Public relay did not acknowledge signed empty event');
   assert.equal(await valid.text(),'EVENT_RECEIVED');
  });
+
+import './early-auth.test.mjs';
