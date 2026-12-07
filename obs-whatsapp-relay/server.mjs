@@ -64,6 +64,11 @@ export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=creat
   // Bound raw request bodies before constructing the Fetch request.
   const rejectOversize=()=>{res.writeHead(413,{'Connection':'close'});res.end('Payload too large')};
   if(Number(req.headers['content-length'])>262144){rejectOversize();return}
+  // Reject impossible signatures without waiting for an unfinished upload.
+  // A well-formed signature still requires full HMAC verification below.
+  if(req.method==='POST'&&env.META_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN&&env.OBS_SERVICE_TOKEN&&!/^sha256=[a-f0-9]{64}$/.test(req.headers['x-hub-signature-256']||'')){
+   res.writeHead(401,{'Connection':'close','Content-Type':'text/plain','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end('Forbidden');return;
+  }
   const parts=[];let size=0;for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>262144){rejectOversize();return}parts.push(part)}
   const request=new Request('https://relay.invalid'+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(parts)});
   const response=await relay(request,env,fetcher);if(response.status===502)diagnostic('receiver_unavailable');else if(response.status===503)diagnostic('not_ready');res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
