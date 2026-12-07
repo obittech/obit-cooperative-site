@@ -64,6 +64,11 @@ export function createRelayServer(env=process.env,fetcher=fetch,diagnostic=creat
   // Bound raw request bodies before constructing the Fetch request.
   const rejectOversize=()=>{res.writeHead(413,{'Connection':'close'});res.end('Payload too large')};
   if(Number(req.headers['content-length'])>262144){rejectOversize();return}
+  // GET health, readiness and verification requests do not accept upload bodies.
+  // An unconfigured receiver cannot process an upload either.
+  const rejectEarly=(status,body)=>{res.writeHead(status,{'Connection':'close','Content-Type':'text/plain','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body)};
+  if(req.method==='GET'&&(Number(req.headers['content-length'])>0||req.headers['transfer-encoding'])){rejectEarly(400,'Unexpected request body');return}
+  if(req.method==='POST'&&(!env.META_APP_SECRET||!env.WHATSAPP_VERIFY_TOKEN||!env.OBS_SERVICE_TOKEN)){diagnostic('not_ready');rejectEarly(503,'Setup required');return}
   // Reject impossible signatures without waiting for an unfinished upload.
   // A well-formed signature still requires full HMAC verification below.
   if(req.method==='POST'&&env.META_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN&&env.OBS_SERVICE_TOKEN&&!/^sha256=[a-f0-9]{64}$/.test(req.headers['x-hub-signature-256']||'')){
