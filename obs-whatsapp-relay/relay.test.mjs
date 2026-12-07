@@ -149,3 +149,30 @@ test('opt-in signed empty batch traverses the public relay and CRM receiver',
 import './early-auth.test.mjs';
 
 import './bodyless.test.mjs';
+
+import {connect as timeoutConnect} from 'node:net';
+import {createRelayServer as timeoutRelayServer} from './server.mjs';
+test('incomplete signed uploads expire promptly without blocking valid delivery', {timeout:10000}, async()=>{
+ let calls=0;
+ const server=timeoutRelayServer(relayEnv,async()=>{calls++;return Response.json({received:true})},()=>{});
+ // Shorten the deadline only for this isolated test, retaining the production check cadence.
+ server.requestTimeout=100;server.headersTimeout=100;
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  const port=server.address().port;
+  const raw=JSON.stringify(event());
+  const signature='sha256='+createHmac('sha256',secret).update(raw).digest('hex');
+  const expired=await new Promise((resolve,reject)=>{
+   const socket=timeoutConnect(port,'127.0.0.1');let response='';
+   socket.setTimeout(3000,()=>socket.destroy(Error('upload deadline was not enforced promptly')));
+   socket.on('connect',()=>socket.write('POST /webhooks/whatsapp HTTP/1.1\r\nHost: localhost\r\nContent-Length: '+Buffer.byteLength(raw)+'\r\nX-Hub-Signature-256: '+signature+'\r\n\r\n'+raw.slice(0,1)));
+   socket.on('data',chunk=>response+=chunk.toString());socket.once('error',reject);socket.once('end',()=>resolve(response));
+  });
+  assert.match(expired,/^HTTP\/1\.1 408 /);assert.equal(calls,0);
+  server.requestTimeout=20000;server.headersTimeout=10000;
+  const origin='http://127.0.0.1:'+port;
+  assert.equal((await fetch(origin+'/health')).status,200);
+  const result=await fetch(origin+'/webhooks/whatsapp',{method:'POST',body:raw,headers:{'x-hub-signature-256':signature}});
+  assert.equal(result.status,200);assert.equal(await result.text(),'EVENT_RECEIVED');assert.equal(calls,1);
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+});
