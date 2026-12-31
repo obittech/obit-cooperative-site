@@ -133,7 +133,9 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
     for(const f of ['business_name','business_address']) if(typeof b[f]!=='string'||!b[f].trim()||b[f].trim().length>300) throw new HttpError(422,`Complete ${f.replaceAll('_',' ')}.`);
     const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
     await run(`INSERT INTO membership_2027_pos_applications (id,application_id,bvn_enc, business_name,business_address,daily_transaction_target_ngn,submitted_at)
-      VALUES (?,?,?,?,?,?,?)`,[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);\n    const start=new Date(Date.UTC(new Date(stamp).getUTCFullYear(),new Date(stamp).getUTCMonth()+1,1)).toISOString().slice(0,10);\n    await run('UPDATE membership_2027_applications SET monthly_dues_start_date=?,updated_at=? WHERE id=?',[start,stamp,link.application_id]);
+      VALUES (?,?,?,?,?,?,?)`,[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);
+    const start=new Date(Date.UTC(new Date(stamp).getUTCFullYear(),new Date(stamp).getUTCMonth()+1,1)).toISOString().slice(0,10);
+    await run('UPDATE membership_2027_applications SET monthly_dues_start_date=?,updated_at=? WHERE id=?',[start,stamp,link.application_id]);
   }
   await run("UPDATE membership_2027_private_links SET status='COMPLETED',completed_at=? WHERE id=?",[stamp,link.id]);
   await audit(null,`MEMBERSHIP_2027_${link.form_type}_SUBMITTED`,'membership_2027_applications',link.application_id,{slot:link.slot||null});
