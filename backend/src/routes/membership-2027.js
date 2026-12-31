@@ -134,6 +134,8 @@ membership2027Router.post('/api/membership-2027/applications/:id/payment', async
 });
 membership2027Router.post('/api/membership-2027/applications/:id/dues', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id),b=req.body||{};
+  const member=await get('SELECT status FROM member_applications WHERE id=?',[row.member_application_id]);
+  if(row.payment_status!=='CONFIRMED'||member?.status!=='ACTIVE') throw new HttpError(409,'Monthly dues can be paid after membership activation.');
   const period=String(b.period||'');
   if(!row.monthly_dues_start_date) throw new HttpError(409,'Monthly dues begin after the POS application is submitted.');
   if(!/^\d{4}-\d{2}$/.test(period)) throw new HttpError(422,'Choose a valid dues month.');
