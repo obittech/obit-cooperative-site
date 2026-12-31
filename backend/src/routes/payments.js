@@ -20,7 +20,7 @@ import { parseNgnToKobo, koboToNgn } from '../utils/money.js';
 
 export const paymentsRouter = new Router();
 
-const MEMBERSHIP_FEE_NGN = Number(process.env.MEMBERSHIP_FEE_NGN || 3000);
+const MEMBERSHIP_FEE_NGN = Number(process.env.MEMBERSHIP_FEE_NGN || 10000);
 
 function assertPaystackModeSafe() {
   const key = String(process.env.PAYSTACK_SECRET_KEY || '');
