@@ -69,7 +69,7 @@ membership2027Router.get('/api/membership-2027/payment-instructions', async (_re
 membership2027Router.post('/api/membership-2027/applications', async (req,res) => {
   const b=req.body||{}, tier=String(b.membership_tier||'').toUpperCase(), plan=tiers[tier];
   if(!plan) throw new HttpError(422,'Choose a valid membership category.');
-  for(const [field,max] of [['full_name',160],['phone',30],['email',254],['nin_number',11]]) {
+  for(const [field,max] of [['full_name',160],['phone',30],['email',254],['date_of_birth',10],['gender',20],['address',300],['state',80],['lga',80],['occupation',160],['next_of_kin_name',160],['next_of_kin_phone',30],['nin_number',11]]) {
     if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>max) throw new HttpError(422,`Enter a valid ${field.replaceAll('_',' ')}.`);
   }
   if(!/^\d{11}$/.test(b.nin_number.trim())) throw new HttpError(422,'NIN must contain 11 digits.');
@@ -79,9 +79,9 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);
   const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
   await run(`INSERT INTO membership_2027_applications
-    (id,access_token_hash,full_name,phone,email,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
-    [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),tier,plan.fee,plan.dues,monthlyStart,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
+    (id,access_token_hash,full_name,phone,email,date_of_birth,gender,address,state,lga,occupation,next_of_kin_name,next_of_kin_phone,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
+    [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),b.date_of_birth,b.gender,b.address.trim(),b.state,b.lga,b.occupation.trim(),b.next_of_kin_name.trim(),b.next_of_kin_phone.trim(),tier,plan.fee,plan.dues,monthlyStart,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
   await audit(null,'MEMBERSHIP_2027_APPLICATION_CREATED','membership_2027_applications',id,{tier});
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[id]);
   res.setHeader?.('Cache-Control','no-store');
