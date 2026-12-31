@@ -143,7 +143,7 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
   await audit(null,`MEMBERSHIP_2027_${link.form_type}_SUBMITTED`,'membership_2027_applications',link.application_id,{slot:link.slot||null});
   res.json(201,{message:'Your submission has been received securely.'});
 });
-const staff=requireAuth('staff','admin');
+const staff=requireAuth('staff','admin');\nconst adminOnly=requireAuth('admin');
 membership2027Router.get('/api/admin/membership-2027',staff,async(_req,res)=>{
   const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.monthly_dues_start_date,a.status,a.payment_status,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
     (SELECT COUNT(*) FROM membership_2027_guarantors g WHERE g.application_id=a.id) AS guarantors_completed,
@@ -165,16 +165,17 @@ membership2027Router.post('/api/admin/membership-2027/dues/:id/confirm',staff,as
  await audit(req.user.id,'MEMBERSHIP_2027_DUES_CONFIRMED','membership_2027_dues',p.id,{period:row.period,amount_ngn:row.amount_ngn});
  res.json(200,{message:'Monthly dues payment confirmed.'});
 });
-membership2027Router.get('/api/admin/membership-2027/:id/details',staff,async(_req,res,p)=>{
+membership2027Router.get('/api/admin/membership-2027/:id/details',adminOnly,async(req,res,p)=>{
  const guarantors=await all('SELECT slot,full_name,phone,email,address,occupation,relationship,consent,created_at FROM membership_2027_guarantors WHERE application_id=? ORDER BY slot',[p.id]);
  const pos=await get('SELECT business_name,business_address,daily_transaction_target_ngn,submitted_at FROM membership_2027_pos_applications WHERE application_id=?',[p.id]);
  const dues=await all('SELECT period,amount_ngn,payment_reference,status,payment_date FROM membership_2027_dues WHERE application_id=? ORDER BY period',[p.id]);
- res.setHeader?.('Cache-Control','no-store');res.json(200,{guarantors,pos,dues});
+ res.setHeader?.('Cache-Control','no-store');await audit(req.user.id,'MEMBERSHIP_2027_PRIVATE_DETAILS_VIEWED','membership_2027_applications',p.id,{});res.json(200,{guarantors,pos,dues});
 });
-membership2027Router.get('/api/admin/membership-2027/:id/documents',staff,async(_req,res,p)=>{
+membership2027Router.get('/api/admin/membership-2027/:id/documents',adminOnly,async(req,res,p)=>{
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
   if(!row) throw new HttpError(404,'Application not found.');
   res.setHeader?.('Cache-Control','no-store');
+  await audit(req.user.id,'MEMBERSHIP_2027_IDENTITY_DOCUMENTS_VIEWED','membership_2027_applications',p.id,{});
   const pos=await get('SELECT * FROM membership_2027_pos_applications WHERE application_id=?',[p.id]);
   res.json(200,{nin_number:open(row.nin_number_enc).toString(),front:{mime:row.nin_front_mime,data:open(row.nin_front_enc).toString('base64')},back:{mime:row.nin_back_mime,data:open(row.nin_back_enc).toString('base64')},pos_application:pos?{bvn:open(pos.bvn_enc).toString(),business_name:pos.business_name,business_address:pos.business_address,daily_transaction_target_ngn:pos.daily_transaction_target_ngn}:null});
 });
@@ -187,7 +188,7 @@ membership2027Router.post('/api/admin/membership-2027/:id/confirm-payment',staff
   await audit(req.user.id,'MEMBERSHIP_2027_PAYMENT_CONFIRMED','membership_2027_applications',p.id,{amount_ngn:row.payment_amount_ngn});
   res.json(200,{message:'Payment confirmed. Issue the separate POS and guarantor forms as applicable.'});
 });
-membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',staff,async(req,res,p)=>{
+membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',adminOnly,async(req,res,p)=>{
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
   if(!row) throw new HttpError(404,'Application not found.');
   if(row.payment_status!=='CONFIRMED') throw new HttpError(409,'Confirm payment before issuing private forms.');
