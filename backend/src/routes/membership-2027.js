@@ -143,7 +143,8 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
   await audit(null,`MEMBERSHIP_2027_${link.form_type}_SUBMITTED`,'membership_2027_applications',link.application_id,{slot:link.slot||null});
   res.json(201,{message:'Your submission has been received securely.'});
 });
-const staff=requireAuth('staff','admin');\nconst adminOnly=requireAuth('admin');
+const staff=requireAuth('staff','admin');
+const adminOnly=requireAuth('admin');
 membership2027Router.get('/api/admin/membership-2027',staff,async(_req,res)=>{
   const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.monthly_dues_start_date,a.status,a.payment_status,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
     (SELECT COUNT(*) FROM membership_2027_guarantors g WHERE g.application_id=a.id) AS guarantors_completed,
