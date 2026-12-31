@@ -99,7 +99,8 @@ membership2027Router.get('/api/membership-2027/applications/:id', async(req,res,
   const row=await ownedApplication(req,p.id);
   res.setHeader?.('Cache-Control','no-store');
   const links=await all('SELECT form_type,slot,status FROM membership_2027_private_links WHERE application_id=?',[p.id]);
-  res.json(200,{...publicApplication(row),private_forms:links});
+  const dues=await all('SELECT period,status,amount_ngn FROM membership_2027_dues WHERE application_id=? ORDER BY period',[p.id]);
+  res.json(200,{...publicApplication(row),private_forms:links,dues});
 });
 membership2027Router.post('/api/membership-2027/applications/:id/payment', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id), b=req.body||{};
@@ -107,6 +108,7 @@ membership2027Router.post('/api/membership-2027/applications/:id/payment', async
   if(row.payment_status==='CONFIRMED') throw new HttpError(409,'Payment has already been confirmed.');
   if(row.payment_status==='AWAITING_CONFIRMATION') throw new HttpError(409,'Your payment details are already awaiting management confirmation.');
   if(typeof b.reference!=='string'||b.reference.trim().length<4||b.reference.trim().length>120) throw new HttpError(422,'Enter your bank transfer reference.');
+  if(await get('SELECT id FROM membership_2027_applications WHERE payment_reference=?',[b.reference.trim()])||await get('SELECT id FROM membership_2027_dues WHERE payment_reference=?',[b.reference.trim()])) throw new HttpError(409,'That bank transfer reference has already been submitted.');
   if(Number(b.amount_ngn)!==expected) throw new HttpError(422,`The initial amount due is ₦${expected.toLocaleString('en-NG')}.`);
   if(typeof b.payment_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
   await run(`UPDATE membership_2027_applications SET payment_reference=?,payment_date=?,payment_amount_ngn=?,payment_status='AWAITING_CONFIRMATION',status='PAYMENT_REVIEW',updated_at=? WHERE id=?`,
@@ -122,7 +124,8 @@ membership2027Router.post('/api/membership-2027/applications/:id/dues', async(re
   const start=row.monthly_dues_start_date.slice(0,7),current=now().slice(0,7);
   if(period<start||period>current) throw new HttpError(422,'That month is outside the current dues payment window.');
   if(Number(b.amount_ngn)!==row.monthly_dues_ngn) throw new HttpError(422,'Monthly dues amount must be ₦5,000.');
-  if(typeof b.reference!=='string'||b.reference.trim().length<4) throw new HttpError(422,'Enter your bank transfer reference.');
+  if(typeof b.reference!=='string'||b.reference.trim().length<4||b.reference.trim().length>120) throw new HttpError(422,'Enter your bank transfer reference.');
+  if(await get('SELECT id FROM membership_2027_applications WHERE payment_reference=?',[b.reference.trim()])||await get('SELECT id FROM membership_2027_dues WHERE payment_reference=?',[b.reference.trim()])) throw new HttpError(409,'That bank transfer reference has already been submitted.');
   if(typeof b.payment_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
   if(await get('SELECT id FROM membership_2027_dues WHERE application_id=? AND period=?',[p.id,period])) throw new HttpError(409,'Dues for this month have already been submitted.');
   await run('INSERT INTO membership_2027_dues (id,application_id,period,amount_ngn,payment_reference,payment_date,status,created_at) VALUES (?,?,?,?,?,? ,\'AWAITING_CONFIRMATION\',?)',[crypto.randomUUID(),p.id,period,row.monthly_dues_ngn,b.reference.trim(),b.payment_date,now()]);
