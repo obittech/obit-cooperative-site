@@ -97,6 +97,7 @@ membership2027Router.post('/api/membership-2027/applications/:id/payment', async
   const row=await ownedApplication(req,p.id), b=req.body||{};
   const expected=row.registration_fee_ngn+(row.membership_tier==='STANDARD'?row.monthly_dues_ngn:0);
   if(row.payment_status==='CONFIRMED') throw new HttpError(409,'Payment has already been confirmed.');
+  if(row.payment_status==='AWAITING_CONFIRMATION') throw new HttpError(409,'Your payment details are already awaiting management confirmation.');
   if(typeof b.reference!=='string'||b.reference.trim().length<4||b.reference.trim().length>120) throw new HttpError(422,'Enter your bank transfer reference.');
   if(Number(b.amount_ngn)!==expected) throw new HttpError(422,`The initial amount due is ₦${expected.toLocaleString('en-NG')}.`);
   if(typeof b.payment_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
@@ -115,6 +116,7 @@ membership2027Router.post('/api/membership-2027/applications/:id/dues', async(re
   if(Number(b.amount_ngn)!==row.monthly_dues_ngn) throw new HttpError(422,'Monthly dues amount must be ₦5,000.');
   if(typeof b.reference!=='string'||b.reference.trim().length<4) throw new HttpError(422,'Enter your bank transfer reference.');
   if(typeof b.payment_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
+  if(await get('SELECT id FROM membership_2027_dues WHERE application_id=? AND period=?',[p.id,period])) throw new HttpError(409,'Dues for this month have already been submitted.');
   await run('INSERT INTO membership_2027_dues (id,application_id,period,amount_ngn,payment_reference,payment_date,status,created_at) VALUES (?,?,?,?,?,? ,\'AWAITING_CONFIRMATION\',?)',[crypto.randomUUID(),p.id,period,row.monthly_dues_ngn,b.reference.trim(),b.payment_date,now()]);
   await audit(null,'MEMBERSHIP_2027_DUES_SUBMITTED','membership_2027_applications',p.id,{period,amount_ngn:row.monthly_dues_ngn});
   res.json(201,{message:'Monthly dues submitted for management confirmation.'});
@@ -163,11 +165,18 @@ membership2027Router.post('/api/admin/membership-2027/dues/:id/confirm',staff,as
  await audit(req.user.id,'MEMBERSHIP_2027_DUES_CONFIRMED','membership_2027_dues',p.id,{period:row.period,amount_ngn:row.amount_ngn});
  res.json(200,{message:'Monthly dues payment confirmed.'});
 });
+membership2027Router.get('/api/admin/membership-2027/:id/details',staff,async(_req,res,p)=>{
+ const guarantors=await all('SELECT slot,full_name,phone,email,address,occupation,relationship,consent,created_at FROM membership_2027_guarantors WHERE application_id=? ORDER BY slot',[p.id]);
+ const pos=await get('SELECT business_name,business_address,daily_transaction_target_ngn,submitted_at FROM membership_2027_pos_applications WHERE application_id=?',[p.id]);
+ const dues=await all('SELECT period,amount_ngn,payment_reference,status,payment_date FROM membership_2027_dues WHERE application_id=? ORDER BY period',[p.id]);
+ res.setHeader?.('Cache-Control','no-store');res.json(200,{guarantors,pos,dues});
+});
 membership2027Router.get('/api/admin/membership-2027/:id/documents',staff,async(_req,res,p)=>{
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
   if(!row) throw new HttpError(404,'Application not found.');
   res.setHeader?.('Cache-Control','no-store');
-  res.json(200,{nin_number:open(row.nin_number_enc).toString(),front:{mime:row.nin_front_mime,data:open(row.nin_front_enc).toString('base64')},back:{mime:row.nin_back_mime,data:open(row.nin_back_enc).toString('base64')}});
+  const pos=await get('SELECT * FROM membership_2027_pos_applications WHERE application_id=?',[p.id]);
+  res.json(200,{nin_number:open(row.nin_number_enc).toString(),front:{mime:row.nin_front_mime,data:open(row.nin_front_enc).toString('base64')},back:{mime:row.nin_back_mime,data:open(row.nin_back_enc).toString('base64')},pos_application:pos?{bvn:open(pos.bvn_enc).toString(),business_name:pos.business_name,business_address:pos.business_address,daily_transaction_target_ngn:pos.daily_transaction_target_ngn}:null});
 });
 membership2027Router.post('/api/admin/membership-2027/:id/confirm-payment',staff,async(req,res,p)=>{
   const b=req.body||{},row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
