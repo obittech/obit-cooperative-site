@@ -3,6 +3,9 @@ import { Router, HttpError } from '../router.js';
 import { get, all, run, atomic } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { audit } from '../utils/audit.js';
+import { validateApplicationProfile } from '../utils/application-profile.js';
+import { registrationUsername, usernameAvailable } from '../services/registration-login.js';
+import { hashPassword } from '../utils/auth.js';
 
 export const membership2027Router = new Router();
 const tiers = {
@@ -75,25 +78,40 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   const ip=req.socket?.remoteAddress||'unknown',stampMs=Date.now(),prior=applicationAttempts.get(ip);
   if(prior&&stampMs-prior.started<15*60*1000&&prior.count>=5) throw new HttpError(429,'Too many registration attempts from this connection. Try again later.');
   applicationAttempts.set(ip,prior&&stampMs-prior.started<15*60*1000?{started:prior.started,count:prior.count+1}:{started:stampMs,count:1});
-  const b=req.body||{}, tier=String(b.membership_tier||'').toUpperCase(), plan=tiers[tier];
+  const b=req.body||{},tier=String(b.membership_tier||'').toUpperCase(),plan=tiers[tier];
   if(!plan) throw new HttpError(422,'Choose a valid membership category.');
-  for(const [field,max] of [['full_name',160],['phone',30],['email',254],['date_of_birth',10],['gender',20],['address',300],['state',80],['lga',80],['occupation',160],['next_of_kin_name',160],['next_of_kin_phone',30],['nin_number',11]]) {
-    if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>max) throw new HttpError(422,`Enter a valid ${field.replaceAll('_',' ')}.`);
+  const profile={full_legal_name:String(b.full_name||'').trim(),date_of_birth:b.date_of_birth,gender:b.gender,phone:b.phone,email:b.email,address:b.address,state:b.state,lga:b.lga,membership_type:b.membership_type,next_of_kin_name:b.next_of_kin_name,next_of_kin_phone:b.next_of_kin_phone};
+  validateApplicationProfile(profile);
+  for(const [field,max] of [['occupation',160],['next_of_kin_name',160],['next_of_kin_phone',30],['nin_number',11]]) {
+    if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>max) throw new HttpError(422,'Enter a valid '+field.replaceAll('_',' ')+'.');
   }
   if(!/^\d{11}$/.test(b.nin_number.trim())) throw new HttpError(422,'NIN must contain 11 digits.');
   if(b.accepted_terms!==true||b.accepted_privacy!==true) throw new HttpError(422,'Accept the membership terms and privacy policy to continue.');
-  const front=decodeUpload(b.nin_front,'NIN front'), back=decodeUpload(b.nin_back,'NIN back');
-  const id=crypto.randomUUID(), token=crypto.randomBytes(32).toString('base64url'), stamp=now();
+  if(typeof b.password!=='string'||b.password.length<8||b.password.length>256||b.password!==b.password_confirmation) throw new HttpError(422,'Choose a password of at least 8 characters and confirm it correctly.');
+  const username=registrationUsername(b.username),passwordHash=hashPassword(b.password);
+  const front=decodeUpload(b.nin_front,'NIN front'),back=decodeUpload(b.nin_back,'NIN back');
+  const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString('base64url'),stamp=now();
   const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);
   const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
-  await run(`INSERT INTO membership_2027_applications
-    (id,access_token_hash,full_name,phone,email,date_of_birth,gender,address,state,lga,occupation,next_of_kin_name,next_of_kin_phone,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
-    [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),b.date_of_birth,b.gender,b.address.trim(),b.state,b.lga,b.occupation.trim(),b.next_of_kin_name.trim(),b.next_of_kin_phone.trim(),tier,plan.fee,plan.dues,monthlyStart,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
-  await audit(null,'MEMBERSHIP_2027_APPLICATION_CREATED','membership_2027_applications',id,{tier});
+  const memberApplicationId=await atomic(async()=>{
+    await usernameAvailable(username);
+    if(await get('SELECT id FROM users WHERE lower(email)=lower(?) OR phone=?',[profile.email.trim(),profile.phone.trim()])||await get('SELECT id FROM member_applications WHERE lower(email)=lower(?) OR phone=?',[profile.email.trim(),profile.phone.trim()])) throw new HttpError(409,'An application or account already uses this email or phone. Contact support to continue.');
+    const created=await run(`INSERT INTO member_applications
+      (full_legal_name,date_of_birth,gender,phone,whatsapp,email,address,state,lga,occupation_category,membership_type,next_of_kin_name,next_of_kin_phone,interests_json,status)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'APPLICATION_SUBMITTED')`,
+      [profile.full_legal_name,profile.date_of_birth,profile.gender,profile.phone.trim(),profile.phone.trim(),profile.email.trim().toLowerCase(),profile.address.trim(),profile.state,profile.lga, b.occupation.trim(),profile.membership_type,profile.next_of_kin_name.trim(),profile.next_of_kin_phone.trim(),JSON.stringify(['Savings'])]);
+    const legacy=await get('SELECT * FROM member_applications WHERE id=?',[created.lastInsertRowid]);
+    await run('INSERT INTO registration_credentials (application_id,username,password_hash) VALUES (?,?,?)',[legacy.id,username,passwordHash]);
+    await run(`INSERT INTO membership_2027_applications
+      (id,member_application_id,access_token_hash,full_name,phone,email,date_of_birth,gender,address,state,lga,occupation,next_of_kin_name,next_of_kin_phone,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,nin_status,payment_status,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'NIN_REVIEW','PENDING_REVIEW','NOT_SUBMITTED',?,?)`,
+      [id,legacy.id,hash(token),profile.full_legal_name,profile.phone.trim(),profile.email.trim().toLowerCase(),profile.date_of_birth,profile.gender,profile.address.trim(),profile.state,profile.lga,b.occupation.trim(),profile.next_of_kin_name.trim(),profile.next_of_kin_phone.trim(),tier,plan.fee,plan.dues,monthlyStart,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
+    await audit(null,'MEMBERSHIP_2027_APPLICATION_CREATED','membership_2027_applications',id,{tier,member_application_id:legacy.id});
+    return legacy.id;
+  });
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[id]);
   res.setHeader?.('Cache-Control','no-store');
-  res.json(201,{...publicApplication(row),application_token:token,initial_amount_due_ngn:firstPayment});
+  res.json(201,{...publicApplication(row),member_application_id:memberApplicationId,application_token:token,username,initial_amount_due_ngn:firstPayment});
 });
 membership2027Router.get('/api/membership-2027/applications/:id', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id);
