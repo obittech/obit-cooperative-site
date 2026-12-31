@@ -51,7 +51,7 @@ function publicApplication(row) {
   return {
     id: row.id, full_name: row.full_name, phone: row.phone, email: row.email,
     membership_tier: row.membership_tier, registration_fee_ngn: row.registration_fee_ngn,
-    monthly_dues_ngn: row.monthly_dues_ngn, status: row.status,
+    monthly_dues_ngn: row.monthly_dues_ngn, monthly_dues_start_date: row.monthly_dues_start_date, status: row.status,
     payment_status: row.payment_status, payment_reference: row.payment_reference,
     payment_date: row.payment_date, payment_amount_ngn: row.payment_amount_ngn,
     nin_documents_received: Boolean(row.nin_front_enc && row.nin_back_enc),
@@ -76,9 +76,9 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   if(b.accepted_terms!==true||b.accepted_privacy!==true) throw new HttpError(422,'Accept the membership terms and privacy policy to continue.');
   const front=decodeUpload(b.nin_front,'NIN front'), back=decodeUpload(b.nin_back,'NIN back');
   const id=crypto.randomUUID(), token=crypto.randomBytes(32).toString('base64url'), stamp=now();
-  const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);
+  const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);\n  const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
   await run(`INSERT INTO membership_2027_applications
-    (id,access_token_hash,full_name,phone,email,membership_tier,registration_fee_ngn,monthly_dues_ngn,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
+    (id,access_token_hash,full_name,phone,email,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
     [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),tier,plan.fee,plan.dues,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
   await audit(null,'MEMBERSHIP_2027_APPLICATION_CREATED','membership_2027_applications',id,{tier});
@@ -104,6 +104,20 @@ membership2027Router.post('/api/membership-2027/applications/:id/payment', async
   await audit(null,'MEMBERSHIP_2027_PAYMENT_SUBMITTED','membership_2027_applications',p.id,{amount_ngn:expected});
   res.json(200,{message:'Payment details submitted. Management must confirm the bank credit before the next forms are issued.'});
 });
+membership2027Router.post('/api/membership-2027/applications/:id/dues', async(req,res,p)=>{
+  const row=await ownedApplication(req,p.id),b=req.body||{};
+  const period=String(b.period||'');
+  if(!row.monthly_dues_start_date) throw new HttpError(409,'Monthly dues begin after the POS application is submitted.');
+  if(!/^\\d{4}-\\d{2}$/.test(period)) throw new HttpError(422,'Choose a valid dues month.');
+  const start=row.monthly_dues_start_date.slice(0,7),current=now().slice(0,7);
+  if(period<start||period>current) throw new HttpError(422,'That month is outside the current dues payment window.');
+  if(Number(b.amount_ngn)!==row.monthly_dues_ngn) throw new HttpError(422,'Monthly dues amount must be ₦5,000.');
+  if(typeof b.reference!=='string'||b.reference.trim().length<4) throw new HttpError(422,'Enter your bank transfer reference.');
+  if(typeof b.payment_date!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
+  await run('INSERT INTO membership_2027_dues (id,application_id,period,amount_ngn,payment_reference,payment_date,status,created_at) VALUES (?,?,?,?,?,? ,\'AWAITING_CONFIRMATION\',?)',[crypto.randomUUID(),p.id,period,row.monthly_dues_ngn,b.reference.trim(),b.payment_date,now()]);
+  await audit(null,'MEMBERSHIP_2027_DUES_SUBMITTED','membership_2027_applications',p.id,{period,amount_ngn:row.monthly_dues_ngn});
+  res.json(201,{message:'Monthly dues submitted for management confirmation.'});
+});
 membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p)=>{
   const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(p.token)]);
   if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
@@ -118,7 +132,7 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
     for(const f of ['business_name','business_address']) if(typeof b[f]!=='string'||!b[f].trim()||b[f].trim().length>300) throw new HttpError(422,`Complete ${f.replaceAll('_',' ')}.`);
     const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
     await run(`INSERT INTO membership_2027_pos_applications (id,application_id,bvn_enc, business_name,business_address,daily_transaction_target_ngn,submitted_at)
-      VALUES (?,?,?,?,?,?,?)`,[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);
+      VALUES (?,?,?,?,?,?,?)`,[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);\n    const start=new Date(Date.UTC(new Date(stamp).getUTCFullYear(),new Date(stamp).getUTCMonth()+1,1)).toISOString().slice(0,10);\n    await run('UPDATE membership_2027_applications SET monthly_dues_start_date=?,updated_at=? WHERE id=?',[start,stamp,link.application_id]);
   }
   await run("UPDATE membership_2027_private_links SET status='COMPLETED',completed_at=? WHERE id=?",[stamp,link.id]);
   await audit(null,`MEMBERSHIP_2027_${link.form_type}_SUBMITTED`,'membership_2027_applications',link.application_id,{slot:link.slot||null});
@@ -126,13 +140,25 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
 });
 const staff=requireAuth('staff','admin');
 membership2027Router.get('/api/admin/membership-2027',staff,async(_req,res)=>{
-  const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.status,a.payment_status,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
+  const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.monthly_dues_start_date,a.status,a.payment_status,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
     (SELECT COUNT(*) FROM membership_2027_guarantors g WHERE g.application_id=a.id) AS guarantors_completed,
     (SELECT COUNT(*) FROM membership_2027_private_links l WHERE l.application_id=a.id AND l.form_type='GUARANTOR') AS guarantor_links_issued,
     EXISTS(SELECT 1 FROM membership_2027_pos_applications p WHERE p.application_id=a.id) AS pos_completed,
     EXISTS(SELECT 1 FROM membership_2027_applications n WHERE n.id=a.id AND n.nin_front_enc IS NOT NULL AND n.nin_back_enc IS NOT NULL) AS nin_uploaded
     FROM membership_2027_applications a ORDER BY a.created_at DESC LIMIT 300`);
   res.setHeader?.('Cache-Control','no-store');res.json(200,rows);
+});
+membership2027Router.get('/api/admin/membership-2027/dues',staff,async(_req,res)=>{
+ const rows=await all(`SELECT d.*,a.full_name,a.phone,a.membership_tier FROM membership_2027_dues d JOIN membership_2027_applications a ON a.id=d.application_id ORDER BY d.created_at DESC LIMIT 500`);
+ res.setHeader?.('Cache-Control','no-store');res.json(200,rows);
+});
+membership2027Router.post('/api/admin/membership-2027/dues/:id/confirm',staff,async(req,res,p)=>{
+ const row=await get('SELECT * FROM membership_2027_dues WHERE id=?',[p.id]);
+ if(!row) throw new HttpError(404,'Dues payment not found.');
+ if(row.status!=='AWAITING_CONFIRMATION') throw new HttpError(409,'This dues payment is not awaiting confirmation.');
+ await run("UPDATE membership_2027_dues SET status='CONFIRMED',confirmed_by=?,confirmed_at=? WHERE id=?",[req.user.id,now(),p.id]);
+ await audit(req.user.id,'MEMBERSHIP_2027_DUES_CONFIRMED','membership_2027_dues',p.id,{period:row.period,amount_ngn:row.amount_ngn});
+ res.json(200,{message:'Monthly dues payment confirmed.'});
 });
 membership2027Router.get('/api/admin/membership-2027/:id/documents',staff,async(_req,res,p)=>{
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
