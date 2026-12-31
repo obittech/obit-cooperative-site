@@ -11,10 +11,15 @@ function clearAlert() { const el = document.getElementById('alertBox'); if (el) 
 
 document.getElementById('tabLogin').addEventListener('click', () => switchTab('login'));
 document.getElementById('tabSetup').addEventListener('click', () => switchTab('setup'));
+document.getElementById('tabCreate').addEventListener('click', () => switchTab('create'));
 function switchTab(which) {
-  document.getElementById('tabLogin').classList.toggle('active', which === 'login');
-  document.getElementById('tabSetup').classList.toggle('active', which === 'setup');
+  for (const [id, key] of [['tabLogin','login'],['tabCreate','create'],['tabSetup','setup']]) {
+    const tab = document.getElementById(id);
+    tab.classList.toggle('active', which === key);
+    tab.setAttribute('aria-selected', String(which === key));
+  }
   document.getElementById('loginForm').style.display = which === 'login' ? '' : 'none';
+  document.getElementById('createForm').style.display = which === 'create' ? '' : 'none';
   document.getElementById('setupForm').style.display = which === 'setup' ? '' : 'none';
   clearAlert();
 }
@@ -29,7 +34,7 @@ document.getElementById('btnRequestSetup').addEventListener('click', async () =>
     showAlert(res.message || 'Verification code sent. Check your email.', 'success');
   } catch (err) {
     showAlert(err.message === 'No membership application matches that email or phone'
-      ? 'Password setup is for existing members. If you are new, select Create a shopping account or Apply for membership above. If you have already applied, check your membership email or contact support.'
+      ? 'Password reset is available to approved members with a registered email. If you have not completed membership approval, contact support.'
       : err.message);
   }
 });
@@ -43,7 +48,7 @@ document.getElementById('btnSetPassword').addEventListener('click', async () => 
   try {
     await OBIT.post('/api/auth/set-password', { user_id, setup_code, password, username: document.getElementById('setupUsername').value.trim() || undefined });
     if (new URLSearchParams(window.location.search).get('next') === 'finance') { window.location.assign('https://finance.obitcooperative.com/'); return; }
-    showAlert('Password set. You can log in now.', 'success');
+    showAlert('Password reset. You can now log in with your new password.', 'success');
     switchTab('login');
   } catch (err) { showAlert(err.message); }
 });
