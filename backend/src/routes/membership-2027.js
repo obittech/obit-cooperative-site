@@ -96,6 +96,8 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'APPLICATION_SUBMITTED')`,
       [profile.full_legal_name,profile.date_of_birth,profile.gender,profile.phone.trim(),profile.phone.trim(),profile.email.trim().toLowerCase(),profile.address.trim(),profile.state,profile.lga, b.occupation.trim(),profile.membership_type,profile.next_of_kin_name.trim(),profile.next_of_kin_phone.trim(),JSON.stringify(['Savings'])]);
     const legacy=await get('SELECT * FROM member_applications WHERE id=?',[created.lastInsertRowid]);
+    await run("INSERT INTO consents (application_id,type,accepted,accepted_at,ip_address) VALUES (?,'terms',1,?,?)",[legacy.id,stamp,ip]);
+    await run("INSERT INTO consents (application_id,type,accepted,accepted_at,ip_address) VALUES (?,'privacy',1,?,?)",[legacy.id,stamp,ip]);
     await run(`INSERT INTO membership_2027_applications
       (id,member_application_id,access_token_hash,full_name,phone,email,date_of_birth,gender,address,state,lga,occupation,next_of_kin_name,next_of_kin_phone,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,nin_status,payment_status,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'NIN_REVIEW','PENDING_REVIEW','NOT_SUBMITTED',?,?)`,
