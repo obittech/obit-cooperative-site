@@ -59,7 +59,7 @@ function publicApplication(row) {
   return {
     id: row.id, full_name: row.full_name, phone: row.phone, email: row.email,
     membership_tier: row.membership_tier, registration_fee_ngn: row.registration_fee_ngn,
-    monthly_dues_ngn: row.monthly_dues_ngn, monthly_dues_start_date: row.monthly_dues_start_date, status: row.status,
+    monthly_dues_ngn: row.monthly_dues_ngn, monthly_dues_start_date: row.monthly_dues_start_date, status: row.status, nin_status: row.nin_status,
     payment_status: row.payment_status, payment_reference: row.payment_reference,
     payment_date: row.payment_date, payment_amount_ngn: row.payment_amount_ngn,
     nin_documents_received: Boolean(row.nin_front_enc && row.nin_back_enc),
@@ -115,14 +115,16 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
 });
 membership2027Router.get('/api/membership-2027/applications/:id', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id);
+  const member=await get('SELECT a.status,m.member_code FROM member_applications a LEFT JOIN members m ON m.application_id=a.id WHERE a.id=?',[row.member_application_id]);
   res.setHeader?.('Cache-Control','no-store');
   const links=await all('SELECT form_type,slot,status FROM membership_2027_private_links WHERE application_id=?',[p.id]);
   const dues=await all('SELECT period,status,amount_ngn FROM membership_2027_dues WHERE application_id=? ORDER BY period',[p.id]);
-  res.json(200,{...publicApplication(row),private_forms:links,dues});
+  res.json(200,{...publicApplication(row),member_application_status:member?.status||null,member_code:member?.member_code||null,private_forms:links,dues});
 });
 membership2027Router.post('/api/membership-2027/applications/:id/payment', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id), b=req.body||{};
   const expected=row.registration_fee_ngn+(row.membership_tier==='STANDARD'?row.monthly_dues_ngn:0);
+  if(row.nin_status!=='APPROVED') throw new HttpError(409,'Management must review and approve your NIN documents before payment.');
   if(row.payment_status==='CONFIRMED') throw new HttpError(409,'Payment has already been confirmed.');
   if(row.payment_status==='AWAITING_CONFIRMATION') throw new HttpError(409,'Your payment details are already awaiting management confirmation.');
   if(typeof b.reference!=='string'||b.reference.trim().length<4||b.reference.trim().length>120) throw new HttpError(422,'Enter your bank transfer reference.');
@@ -175,12 +177,12 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
 const staff=requireAuth('staff','admin');
 const adminOnly=requireAuth('admin');
 membership2027Router.get('/api/admin/membership-2027',staff,async(_req,res)=>{
-  const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.monthly_dues_start_date,a.status,a.payment_status,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
+  const rows=await all(`SELECT a.id,a.full_name,a.phone,a.email,a.membership_tier,a.registration_fee_ngn,a.monthly_dues_ngn,a.monthly_dues_start_date,a.status,a.nin_status,a.payment_status,ma.status AS member_application_status,m.member_code,a.payment_reference,a.payment_date,a.payment_amount_ngn,a.created_at,
     (SELECT COUNT(*) FROM membership_2027_guarantors g WHERE g.application_id=a.id) AS guarantors_completed,
     (SELECT COUNT(*) FROM membership_2027_private_links l WHERE l.application_id=a.id AND l.form_type='GUARANTOR') AS guarantor_links_issued,
     EXISTS(SELECT 1 FROM membership_2027_pos_applications p WHERE p.application_id=a.id) AS pos_completed,
     EXISTS(SELECT 1 FROM membership_2027_applications n WHERE n.id=a.id AND n.nin_front_enc IS NOT NULL AND n.nin_back_enc IS NOT NULL) AS nin_uploaded
-    FROM membership_2027_applications a ORDER BY a.created_at DESC LIMIT 300`);
+    FROM membership_2027_applications a LEFT JOIN member_applications ma ON ma.id=a.member_application_id LEFT JOIN members m ON m.application_id=ma.id ORDER BY a.created_at DESC LIMIT 300`);
   res.setHeader?.('Cache-Control','no-store');res.json(200,rows);
 });
 membership2027Router.get('/api/admin/membership-2027/dues',staff,async(_req,res)=>{
@@ -209,14 +211,30 @@ membership2027Router.get('/api/admin/membership-2027/:id/documents',adminOnly,as
   const pos=await get('SELECT * FROM membership_2027_pos_applications WHERE application_id=?',[p.id]);
   res.json(200,{nin_number:open(row.nin_number_enc).toString(),front:{mime:row.nin_front_mime,data:open(row.nin_front_enc).toString('base64')},back:{mime:row.nin_back_mime,data:open(row.nin_back_enc).toString('base64')},pos_application:pos?{bvn:open(pos.bvn_enc).toString(),business_name:pos.business_name,business_address:pos.business_address,daily_transaction_target_ngn:pos.daily_transaction_target_ngn}:null});
 });
+membership2027Router.post('/api/admin/membership-2027/:id/approve-nin',adminOnly,async(req,res,p)=>{
+ const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
+ if(!row) throw new HttpError(404,'Application not found.');
+ if(row.nin_status!=='PENDING_REVIEW') throw new HttpError(409,'NIN documents are not awaiting review.');
+ await atomic(async()=>{
+  await run("UPDATE membership_2027_applications SET nin_status='APPROVED',status='AWAITING_PAYMENT',updated_at=? WHERE id=?",[now(),p.id]);
+  await run("UPDATE member_applications SET status='KYC_VERIFIED',updated_at=datetime('now') WHERE id=?",[row.member_application_id]);
+  await audit(req.user.id,'MEMBERSHIP_2027_NIN_APPROVED','membership_2027_applications',p.id,{member_application_id:row.member_application_id});
+ });
+ res.json(200,{message:'NIN review approved. The applicant can now submit registration payment.'});
+});
 membership2027Router.post('/api/admin/membership-2027/:id/confirm-payment',staff,async(req,res,p)=>{
-  const b=req.body||{},row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
-  if(!row) throw new HttpError(404,'Application not found.');
-  if(b.confirmed!==true) throw new HttpError(422,'Set confirmed=true only after checking the actual bank credit.');
-  if(row.payment_status!=='AWAITING_CONFIRMATION') throw new HttpError(409,'There is no payment awaiting confirmation.');
-  await run(`UPDATE membership_2027_applications SET payment_status='CONFIRMED',status='PAYMENT_CONFIRMED',payment_confirmed_by=?,payment_confirmed_at=?,updated_at=? WHERE id=?`,[req.user.id,now(),now(),p.id]);
-  await audit(req.user.id,'MEMBERSHIP_2027_PAYMENT_CONFIRMED','membership_2027_applications',p.id,{amount_ngn:row.payment_amount_ngn});
-  res.json(200,{message:'Payment confirmed. Issue the separate POS and guarantor forms as applicable.'});
+ const b=req.body||{},row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
+ if(!row) throw new HttpError(404,'Application not found.');
+ if(b.confirmed!==true) throw new HttpError(422,'Set confirmed=true only after checking the actual bank credit.');
+ if(row.nin_status!=='APPROVED') throw new HttpError(409,'Approve the NIN documents before confirming payment.');
+ if(row.payment_status!=='AWAITING_CONFIRMATION') throw new HttpError(409,'There is no payment awaiting confirmation.');
+ await atomic(async()=>{
+  await run("INSERT INTO membership_payments (application_id,provider,reference,amount,amount_kobo,currency,status,verified_at) VALUES (?,?,?,?,?,'NGN','PAYMENT_VERIFIED',?)",[row.member_application_id,'manual_bank_transfer',row.payment_reference,row.payment_amount_ngn,Number(row.payment_amount_ngn)*100,now()]);
+  await run("UPDATE membership_2027_applications SET payment_status='CONFIRMED',status='PAYMENT_CONFIRMED',payment_confirmed_by=?,payment_confirmed_at=?,updated_at=? WHERE id=?",[req.user.id,now(),now(),p.id]);
+  await run("UPDATE member_applications SET status='UNDER_REVIEW',updated_at=datetime('now') WHERE id=?",[row.member_application_id]);
+  await audit(req.user.id,'MEMBERSHIP_2027_PAYMENT_CONFIRMED','membership_2027_applications',p.id,{amount_ngn:row.payment_amount_ngn,member_application_id:row.member_application_id});
+ });
+ res.json(200,{message:'Payment confirmed. The linked membership application is now in the existing Admin Application Queue for final approval. Issue the separate POS and guarantor forms as applicable.'});
 });
 membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',adminOnly,async(req,res,p)=>{
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[p.id]);
