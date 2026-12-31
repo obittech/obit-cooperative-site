@@ -87,7 +87,7 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   if(b.accepted_terms!==true||b.accepted_privacy!==true) throw new HttpError(422,'Accept the membership terms and privacy policy to continue.');
   const front=decodeUpload(b.nin_front,'NIN front'),back=decodeUpload(b.nin_back,'NIN back');
   const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString('base64url'),stamp=now();
-  const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);
+  const firstPayment=plan.fee;
   const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
   const memberApplicationId=await atomic(async()=>{
     if(await get('SELECT id FROM users WHERE lower(email)=lower(?) OR phone=?',[profile.email.trim(),profile.phone.trim()])||await get('SELECT id FROM member_applications WHERE lower(email)=lower(?) OR phone=?',[profile.email.trim(),profile.phone.trim()])) throw new HttpError(409,'An application or account already uses this email or phone. Contact support to continue.');
@@ -119,7 +119,7 @@ membership2027Router.get('/api/membership-2027/applications/:id', async(req,res,
 });
 membership2027Router.post('/api/membership-2027/applications/:id/payment', async(req,res,p)=>{
   const row=await ownedApplication(req,p.id), b=req.body||{};
-  const expected=row.registration_fee_ngn+(row.membership_tier==='STANDARD'?row.monthly_dues_ngn:0);
+  const expected=row.registration_fee_ngn;
   if(row.nin_status!=='APPROVED') throw new HttpError(409,'Management must review and approve your NIN documents before payment.');
   if(row.payment_status==='CONFIRMED') throw new HttpError(409,'Payment has already been confirmed.');
   if(row.payment_status==='AWAITING_CONFIRMATION') throw new HttpError(409,'Your payment details are already awaiting management confirmation.');
