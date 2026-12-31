@@ -24,7 +24,7 @@ async function loadStatus(){
  }
  let status='NIN review: '+a.nin_status+'. Payment: '+a.payment_status+'.';
  if(a.member_application_status)status+=' Membership review: '+a.member_application_status+'.';
- if(a.member_code)status+=' Member ID: '+a.member_code+'.';
+ if(a.member_code)status+=' Member ID: '+a.member_code+'. Membership is active. Visit the Member Portal to set up or use your login.';
  if(a.nin_status==='PENDING_REVIEW')status+=' Management will review your NIN documents before payment is enabled.';
  document.getElementById('statusText').textContent=status;
  let box=document.getElementById('duesPaymentBox');if(!box){box=document.createElement('div');box.id='duesPaymentBox';document.getElementById('statusPanel').append(box);}
