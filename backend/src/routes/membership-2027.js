@@ -174,7 +174,7 @@ membership2027Router.post('/api/membership-2027/private-form',async(req,res)=>{
   await run('INSERT INTO membership_2027_guarantors (id,application_id,slot,full_name,phone,email,address,occupation,relationship,consent,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)',[crypto.randomUUID(),link.application_id,link.slot,b.full_name.trim(),b.phone.trim(),String(b.email||'').slice(0,254),b.address.trim(),b.occupation.trim(),b.relationship.trim(),stamp]);
  }else{
   if(b.consent!==true) throw new HttpError(422,'Confirm consent to the secure processing of your BVN for the POS application.');
-  if(!/^\\d{11}$/.test(String(b.bvn||''))) throw new HttpError(422,'BVN must contain exactly 11 digits.');
+  if(!/^\d{11}$/.test(String(b.bvn||''))) throw new HttpError(422,'BVN must contain exactly 11 digits.');
   for(const field of ['business_name','business_address']) if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>300) throw new HttpError(422,'Complete '+field.replaceAll('_',' ')+'.');
   const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
   await run('INSERT INTO membership_2027_pos_applications (id,application_id,bvn_enc,business_name,business_address,daily_transaction_target_ngn,submitted_at) VALUES (?,?,?,?,?,?,?)',[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);
