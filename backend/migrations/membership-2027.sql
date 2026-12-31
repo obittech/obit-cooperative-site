@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS membership_2027_applications (
  id TEXT PRIMARY KEY,
+ access_token_hash TEXT NOT NULL UNIQUE,
  full_name TEXT NOT NULL,
  phone TEXT NOT NULL,
  email TEXT NOT NULL,
