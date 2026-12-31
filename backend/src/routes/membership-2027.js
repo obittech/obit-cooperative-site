@@ -12,6 +12,7 @@ const tiers = {
   DIAMOND: { fee: 50000, dues: 5000, target: 1000000, guarantors: 2 },
 };
 const now = () => new Date().toISOString();
+const applicationAttempts = new Map();
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 function encryptionKey() {
   const secret = process.env.AUTH_TOKEN_SECRET;
@@ -45,6 +46,10 @@ function decodeUpload(value, label) {
   if (!value || typeof value.data !== 'string' || !['image/jpeg','image/png','application/pdf'].includes(value.mime)) throw new HttpError(422, `Upload a valid ${label} as JPG, PNG or PDF.`);
   const data = Buffer.from(value.data.replace(/^data:[^,]+,/, ''), 'base64');
   if (!data.length || data.length > 3 * 1024 * 1024) throw new HttpError(413, `${label} must be no larger than 3 MB.`);
+  const validSignature = value.mime === 'image/jpeg' ? data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+    : value.mime === 'image/png' ? data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+    : data.subarray(0,5).toString('ascii') === '%PDF-';
+  if (!validSignature) throw new HttpError(422, `${label} file content does not match its file type.`);
   return { data, mime: value.mime };
 }
 function publicApplication(row) {
@@ -67,6 +72,9 @@ membership2027Router.get('/api/membership-2027/payment-instructions', async (_re
   });
 });
 membership2027Router.post('/api/membership-2027/applications', async (req,res) => {
+  const ip=req.socket?.remoteAddress||'unknown',stampMs=Date.now(),prior=applicationAttempts.get(ip);
+  if(prior&&stampMs-prior.started<15*60*1000&&prior.count>=5) throw new HttpError(429,'Too many registration attempts from this connection. Try again later.');
+  applicationAttempts.set(ip,prior&&stampMs-prior.started<15*60*1000?{started:prior.started,count:prior.count+1}:{started:stampMs,count:1});
   const b=req.body||{}, tier=String(b.membership_tier||'').toUpperCase(), plan=tiers[tier];
   if(!plan) throw new HttpError(422,'Choose a valid membership category.');
   for(const [field,max] of [['full_name',160],['phone',30],['email',254],['date_of_birth',10],['gender',20],['address',300],['state',80],['lga',80],['occupation',160],['next_of_kin_name',160],['next_of_kin_phone',30],['nin_number',11]]) {
