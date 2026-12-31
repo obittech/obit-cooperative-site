@@ -148,6 +148,12 @@ membership2027Router.post('/api/membership-2027/applications/:id/dues', async(re
   await audit(null,'MEMBERSHIP_2027_DUES_SUBMITTED','membership_2027_applications',p.id,{period,amount_ngn:row.monthly_dues_ngn});
   res.json(201,{message:'Monthly dues submitted for management confirmation.'});
 });
+membership2027Router.get('/api/membership-2027/private/:token',async(_req,res,p)=>{
+ const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(p.token)]);
+ if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
+ const app=await get('SELECT full_name,membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
+ res.setHeader?.('Cache-Control','no-store');res.json(200,{form_type:link.form_type,slot:link.slot,applicant_name:app.full_name,membership_tier:app.membership_tier});
+});
 membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p)=>{
   const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(p.token)]);
   if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
