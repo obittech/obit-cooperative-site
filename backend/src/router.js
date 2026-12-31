@@ -79,7 +79,7 @@ export function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
     let size = 0;
-    const LIMIT = 1_000_000; // 1MB guard against oversized payloads
+    const LIMIT = 10 * 1024 * 1024; // NIN front/back uploads are encrypted by the route and capped at 3MB each
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > LIMIT) {
