@@ -84,11 +84,12 @@ function memberFinanceSchema() {
 }
 
 export async function migrate() {
-  if (DB_ENGINE === 'sqlite') { sqliteMigrate(); sqlite.exec(commerceSchema()); sqlite.exec(membershipTransferSchema()); sqlite.exec(memberReferralSchema()); sqlite.exec(memberFinanceSchema()); return; }
+  if (DB_ENGINE === 'sqlite') { sqliteMigrate(); sqlite.exec(fs.readFileSync(path.join(__dirname, '..', 'migrations', 'membership-2027.sql'), 'utf8')); sqlite.exec(commerceSchema()); sqlite.exec(membershipTransferSchema()); sqlite.exec(memberReferralSchema()); sqlite.exec(memberFinanceSchema()); return; }
   const schema = fs.readFileSync(path.join(__dirname, '..', 'migrations', 'postgres.sql'), 'utf8');
   await pool.query(schema);
   await pool.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', 'application-review.sql'), 'utf8'));
   await pool.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', 'kyc-cost-controls.sql'), 'utf8'));
+  await pool.query(fs.readFileSync(path.join(__dirname, '..', 'migrations', 'membership-2027.sql'), 'utf8'));
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0");
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(lower(username)) WHERE username IS NOT NULL');
