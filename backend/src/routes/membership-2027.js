@@ -158,6 +158,7 @@ membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p
     await run(`INSERT INTO membership_2027_guarantors (id,application_id,slot,full_name,phone,email,address,occupation,relationship,consent,created_at)
       VALUES (?,?,?,?,?,?,?,?,?,1,?)`,[crypto.randomUUID(),link.application_id,link.slot,b.full_name.trim(),b.phone.trim(),String(b.email||'').slice(0,254),b.address.trim(),b.occupation.trim(),b.relationship.trim(),stamp]);
   } else {
+    if(b.consent!==true) throw new HttpError(422,'Confirm consent to the secure processing of your BVN for the POS application.');
     if(!/^\d{11}$/.test(String(b.bvn||''))) throw new HttpError(422,'BVN must contain exactly 11 digits.');
     for(const f of ['business_name','business_address']) if(typeof b[f]!=='string'||!b[f].trim()||b[f].trim().length>300) throw new HttpError(422,`Complete ${f.replaceAll('_',' ')}.`);
     const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
