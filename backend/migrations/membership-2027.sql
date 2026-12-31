@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS membership_2027_applications (
  id TEXT PRIMARY KEY,
+ member_application_id BIGINT NOT NULL UNIQUE REFERENCES member_applications(id),
  access_token_hash TEXT NOT NULL UNIQUE,
  full_name TEXT NOT NULL,
  phone TEXT NOT NULL,
@@ -21,7 +22,8 @@ CREATE TABLE IF NOT EXISTS membership_2027_applications (
  nin_back_enc TEXT NOT NULL,
  nin_front_mime TEXT NOT NULL,
  nin_back_mime TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'AWAITING_PAYMENT',
+ status TEXT NOT NULL DEFAULT 'NIN_REVIEW',
+ nin_status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
  payment_reference TEXT,
  payment_date TEXT,
  payment_amount_ngn INTEGER,
