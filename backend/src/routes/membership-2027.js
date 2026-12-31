@@ -61,8 +61,8 @@ membership2027Router.get('/api/membership-2027/payment-instructions', async (_re
   res.setHeader?.('Cache-Control','no-store');
   res.json(200, {
     bank_name: process.env.MEMBERSHIP_PAYMENT_BANK_NAME || 'Moniepoint MFB',
-    account_name: process.env.MEMBERSHIP_PAYMENT_ACCOUNT_NAME || 'Obit Technologies Limited',
-    account_number: process.env.MEMBERSHIP_PAYMENT_ACCOUNT_NUMBER || '',
+    account_name: process.env.MEMBERSHIP_PAYMENT_ACCOUNT_NAME || 'OBIT TECHNOLOGIES LIMITED',
+    account_number: process.env.MEMBERSHIP_PAYMENT_ACCOUNT_NUMBER || '4006326446',
     support_phone: process.env.MEMBERSHIP_SUPPORT_PHONE || '+2348030567787'
   });
 });
