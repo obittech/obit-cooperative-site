@@ -76,7 +76,8 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   if(b.accepted_terms!==true||b.accepted_privacy!==true) throw new HttpError(422,'Accept the membership terms and privacy policy to continue.');
   const front=decodeUpload(b.nin_front,'NIN front'), back=decodeUpload(b.nin_back,'NIN back');
   const id=crypto.randomUUID(), token=crypto.randomBytes(32).toString('base64url'), stamp=now();
-  const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);\n  const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
+  const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);
+  const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
   await run(`INSERT INTO membership_2027_applications
     (id,access_token_hash,full_name,phone,email,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
