@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS membership_2027_applications (
  membership_tier TEXT NOT NULL CHECK(membership_tier IN ('STANDARD','SILVER','GOLD','DIAMOND')),
  registration_fee_ngn INTEGER NOT NULL,
  monthly_dues_ngn INTEGER NOT NULL DEFAULT 5000,
+ monthly_dues_start_date TEXT,
  nin_number_enc TEXT NOT NULL,
  nin_front_enc TEXT NOT NULL,
  nin_back_enc TEXT NOT NULL,
@@ -55,4 +56,18 @@ CREATE TABLE IF NOT EXISTS membership_2027_pos_applications (
  business_address TEXT NOT NULL,
  daily_transaction_target_ngn INTEGER NOT NULL,
  submitted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS membership_2027_dues (
+ id TEXT PRIMARY KEY,
+ application_id TEXT NOT NULL REFERENCES membership_2027_applications(id),
+ period TEXT NOT NULL,
+ amount_ngn INTEGER NOT NULL,
+ payment_reference TEXT NOT NULL,
+ payment_date TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'AWAITING_CONFIRMATION',
+ confirmed_by INTEGER,
+ confirmed_at TEXT,
+ created_at TEXT NOT NULL,
+ UNIQUE(application_id,period)
 );
