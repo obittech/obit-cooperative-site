@@ -12,7 +12,7 @@ async function loadStatus(){
   paymentPanel.hidden=false;
   if(!paymentPanel.dataset.loaded){
    const p=await OBIT.get('/api/membership-2027/payment-instructions');
-   document.getElementById('bankDetails').innerHTML='<p><strong>Bank:</strong> '+p.bank_name+'<br><strong>Account name:</strong> '+p.account_name+'<br><strong>Account number:</strong> '+p.account_number+'</p>';
+   document.getElementById('bankDetails').innerHTML='<p><strong>Bank:</strong> '+p.bank_name+'<br><strong>Account name:</strong> '+p.account_name+'<br><strong>Account number:</strong> '+p.account_number+'</p><p>Support WhatsApp: '+p.support_phone+'</p>';
    document.getElementById('paymentForm').elements.amount_ngn.value=a.registration_fee_ngn+(a.membership_tier==='STANDARD'?a.monthly_dues_ngn:0);
    document.getElementById('applicationSummary').textContent='NIN documents approved. Initial amount due for '+a.membership_tier+': ₦'+(a.registration_fee_ngn+(a.membership_tier==='STANDARD'?a.monthly_dues_ngn:0)).toLocaleString('en-NG')+'.';
    paymentPanel.dataset.loaded='1';
