@@ -79,8 +79,8 @@ membership2027Router.post('/api/membership-2027/applications', async (req,res) =
   const firstPayment=plan.fee+(tier==='STANDARD'?plan.dues:0);\n  const monthlyStart=tier==='STANDARD'?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth()+1,1)).toISOString().slice(0,10):null;
   await run(`INSERT INTO membership_2027_applications
     (id,access_token_hash,full_name,phone,email,membership_tier,registration_fee_ngn,monthly_dues_ngn,monthly_dues_start_date,nin_number_enc,nin_front_enc,nin_back_enc,nin_front_mime,nin_back_mime,status,payment_status,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
-    [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),tier,plan.fee,plan.dues,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_PAYMENT','NOT_SUBMITTED',?,?)`,
+    [id,hash(token),b.full_name.trim(),b.phone.trim(),b.email.trim().toLowerCase(),tier,plan.fee,plan.dues,monthlyStart,seal(b.nin_number.trim()),seal(front.data),seal(back.data),front.mime,back.mime,stamp,stamp]);
   await audit(null,'MEMBERSHIP_2027_APPLICATION_CREATED','membership_2027_applications',id,{tier});
   const row=await get('SELECT * FROM membership_2027_applications WHERE id=?',[id]);
   res.setHeader?.('Cache-Control','no-store');
@@ -108,12 +108,12 @@ membership2027Router.post('/api/membership-2027/applications/:id/dues', async(re
   const row=await ownedApplication(req,p.id),b=req.body||{};
   const period=String(b.period||'');
   if(!row.monthly_dues_start_date) throw new HttpError(409,'Monthly dues begin after the POS application is submitted.');
-  if(!/^\\d{4}-\\d{2}$/.test(period)) throw new HttpError(422,'Choose a valid dues month.');
+  if(!/^\d{4}-\d{2}$/.test(period)) throw new HttpError(422,'Choose a valid dues month.');
   const start=row.monthly_dues_start_date.slice(0,7),current=now().slice(0,7);
   if(period<start||period>current) throw new HttpError(422,'That month is outside the current dues payment window.');
   if(Number(b.amount_ngn)!==row.monthly_dues_ngn) throw new HttpError(422,'Monthly dues amount must be ₦5,000.');
   if(typeof b.reference!=='string'||b.reference.trim().length<4) throw new HttpError(422,'Enter your bank transfer reference.');
-  if(typeof b.payment_date!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
+  if(typeof b.payment_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.payment_date)) throw new HttpError(422,'Enter the payment date.');
   await run('INSERT INTO membership_2027_dues (id,application_id,period,amount_ngn,payment_reference,payment_date,status,created_at) VALUES (?,?,?,?,?,? ,\'AWAITING_CONFIRMATION\',?)',[crypto.randomUUID(),p.id,period,row.monthly_dues_ngn,b.reference.trim(),b.payment_date,now()]);
   await audit(null,'MEMBERSHIP_2027_DUES_SUBMITTED','membership_2027_applications',p.id,{period,amount_ngn:row.monthly_dues_ngn});
   res.json(201,{message:'Monthly dues submitted for management confirmation.'});
@@ -181,16 +181,19 @@ membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',s
   if(row.payment_status!=='CONFIRMED') throw new HttpError(409,'Confirm payment before issuing private forms.');
   const plan=tiers[row.membership_tier],issued=[];
   if(plan.guarantors){
-    const existing=await all("SELECT slot,status FROM membership_2027_private_links WHERE application_id=? AND form_type='GUARANTOR'",[p.id]);
-    for(let slot=1;slot<=2;slot++) if(!existing.some(x=>x.slot===slot)){
-      const token=crypto.randomBytes(32).toString('base64url');
-      await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,slot,status,created_at) VALUES (?,?,?,'GUARANTOR',?,'PENDING',?)",[crypto.randomUUID(),p.id,hash(token),slot,now()]);
+    const existing=await all("SELECT id,slot,status FROM membership_2027_private_links WHERE application_id=? AND form_type='GUARANTOR'",[p.id]);
+    for(let slot=1;slot<=2;slot++) if(!existing.some(x=>x.slot===slot&&x.status==='COMPLETED')){
+      const token=crypto.randomBytes(32).toString('base64url'),prior=existing.find(x=>x.slot===slot);
+      if(prior) await run("UPDATE membership_2027_private_links SET token_hash=?,status='PENDING',created_at=?,completed_at=NULL WHERE id=?",[hash(token),now(),prior.id]);
+      else await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,slot,status,created_at) VALUES (?,?,?,'GUARANTOR',?,'PENDING',?)",[crypto.randomUUID(),p.id,hash(token),slot,now()]);
       issued.push({type:'GUARANTOR',slot,url:`https://obitcooperative.com/guarantor-2027.html?token=${token}`});
     }
   }
-  if(row.membership_tier!=='STANDARD'&&!await get("SELECT id FROM membership_2027_private_links WHERE application_id=? AND form_type='POS'",[p.id])){
+  if(row.membership_tier!=='STANDARD'&&!await get("SELECT id FROM membership_2027_pos_applications WHERE application_id=?",[p.id])){
+    const prior=await get("SELECT id FROM membership_2027_private_links WHERE application_id=? AND form_type='POS'",[p.id]);
     const token=crypto.randomBytes(32).toString('base64url');
-    await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,status,created_at) VALUES (?,?,?,'POS','PENDING',?)",[crypto.randomUUID(),p.id,hash(token),now()]);
+    if(prior) await run("UPDATE membership_2027_private_links SET token_hash=?,status='PENDING',created_at=?,completed_at=NULL WHERE id=?",[hash(token),now(),prior.id]);
+    else await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,status,created_at) VALUES (?,?,?,'POS','PENDING',?)",[crypto.randomUUID(),p.id,hash(token),now()]);
     issued.push({type:'POS',url:`https://obitcooperative.com/pos-application-2027.html?token=${token}`});
   }
   await audit(req.user.id,'MEMBERSHIP_2027_PRIVATE_FORMS_ISSUED','membership_2027_applications',p.id,{count:issued.length});
