@@ -1,5 +1,5 @@
 const form=document.getElementById('applicationForm'),message=document.getElementById('message');
-const tierInfo={STANDARD:{fee:10000,first:15000},SILVER:{fee:25000,first:25000},GOLD:{fee:35000,first:35000},DIAMOND:{fee:50000,first:50000}};
+const tierInfo={STANDARD:{fee:10000,first:10000},SILVER:{fee:25000,first:25000},GOLD:{fee:35000,first:35000},DIAMOND:{fee:50000,first:50000}};
 function showMessage(t,ok=false){message.textContent=t;message.className=ok?'alert alert-success':'alert alert-error';}
 function fileData(file){return new Promise((resolve,reject)=>{if(!file)return reject(new Error('Select both NIN document sides.'));if(file.size>3*1024*1024)return reject(new Error('Each NIN file must be 3 MB or smaller.'));const r=new FileReader();r.onload=()=>resolve({mime:file.type,data:String(r.result).split(',')[1]});r.onerror=()=>reject(new Error('Could not read the selected document.'));r.readAsDataURL(file);});}
 function token(){return sessionStorage.getItem('obit_2027_application_token');}
@@ -13,7 +13,7 @@ async function loadStatus(){
   if(!paymentPanel.dataset.loaded){
    const p=await OBIT.get('/api/membership-2027/payment-instructions');
    document.getElementById('bankDetails').innerHTML='<p><strong>Bank:</strong> '+p.bank_name+'<br><strong>Account name:</strong> '+p.account_name+'<br><strong>Account number:</strong> '+p.account_number+'</p><p>Support WhatsApp: '+p.support_phone+'</p>';
-   document.getElementById('paymentForm').elements.amount_ngn.value=a.registration_fee_ngn+(a.membership_tier==='STANDARD'?a.monthly_dues_ngn:0);
+   document.getElementById('paymentForm').elements.amount_ngn.value=a.registration_fee_ngn;
    document.getElementById('applicationSummary').textContent='NIN documents approved. Initial amount due for '+a.membership_tier+': ₦'+(a.registration_fee_ngn+(a.membership_tier==='STANDARD'?a.monthly_dues_ngn:0)).toLocaleString('en-NG')+'.';
    paymentPanel.dataset.loaded='1';
   }
