@@ -150,34 +150,40 @@ membership2027Router.post('/api/membership-2027/applications/:id/dues', async(re
   await audit(null,'MEMBERSHIP_2027_DUES_SUBMITTED','membership_2027_applications',p.id,{period,amount_ngn:row.monthly_dues_ngn});
   res.json(201,{message:'Monthly dues submitted for management confirmation.'});
 });
-membership2027Router.get('/api/membership-2027/private/:token',async(_req,res,p)=>{
- const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(p.token)]);
+function privateFormToken(req){
+ const header=String(req.headers?.authorization||'');
+ const token=header.startsWith('Bearer ')?header.slice(7):'';
+ if(token.length<32||token.length>256) throw new HttpError(401,'Private form access required.');
+ return token;
+}
+membership2027Router.get('/api/membership-2027/private-form',async(req,res)=>{
+ const token=privateFormToken(req);
+ const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(token)]);
  if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
  const app=await get('SELECT full_name,membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
  res.setHeader?.('Cache-Control','no-store');res.json(200,{form_type:link.form_type,slot:link.slot,applicant_name:app.full_name,membership_tier:app.membership_tier});
 });
-membership2027Router.post('/api/membership-2027/private/:token', async(req,res,p)=>{
-  const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(p.token)]);
-  if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
-  const b=req.body||{}, stamp=now();
-  if(link.form_type==='GUARANTOR'){
-    for(const f of ['full_name','phone','address','occupation','relationship']) if(typeof b[f]!=='string'||!b[f].trim()||b[f].trim().length>300) throw new HttpError(422,`Complete the ${f.replaceAll('_',' ')} field.`);
-    if(b.consent!==true) throw new HttpError(422,'The guarantor must personally confirm consent.');
-    await run(`INSERT INTO membership_2027_guarantors (id,application_id,slot,full_name,phone,email,address,occupation,relationship,consent,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,1,?)`,[crypto.randomUUID(),link.application_id,link.slot,b.full_name.trim(),b.phone.trim(),String(b.email||'').slice(0,254),b.address.trim(),b.occupation.trim(),b.relationship.trim(),stamp]);
-  } else {
-    if(b.consent!==true) throw new HttpError(422,'Confirm consent to the secure processing of your BVN for the POS application.');
-    if(!/^\d{11}$/.test(String(b.bvn||''))) throw new HttpError(422,'BVN must contain exactly 11 digits.');
-    for(const f of ['business_name','business_address']) if(typeof b[f]!=='string'||!b[f].trim()||b[f].trim().length>300) throw new HttpError(422,`Complete ${f.replaceAll('_',' ')}.`);
-    const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
-    await run(`INSERT INTO membership_2027_pos_applications (id,application_id,bvn_enc, business_name,business_address,daily_transaction_target_ngn,submitted_at)
-      VALUES (?,?,?,?,?,?,?)`,[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);
-    const start=new Date(Date.UTC(new Date(stamp).getUTCFullYear(),new Date(stamp).getUTCMonth()+1,1)).toISOString().slice(0,10);
-    await run('UPDATE membership_2027_applications SET monthly_dues_start_date=?,updated_at=? WHERE id=?',[start,stamp,link.application_id]);
-  }
-  await run("UPDATE membership_2027_private_links SET status='COMPLETED',completed_at=? WHERE id=?",[stamp,link.id]);
-  await audit(null,`MEMBERSHIP_2027_${link.form_type}_SUBMITTED`,'membership_2027_applications',link.application_id,{slot:link.slot||null});
-  res.json(201,{message:'Your submission has been received securely.'});
+membership2027Router.post('/api/membership-2027/private-form',async(req,res)=>{
+ const token=privateFormToken(req);
+ const link=await get('SELECT * FROM membership_2027_private_links WHERE token_hash=?',[hash(token)]);
+ if(!link||link.status==='COMPLETED') throw new HttpError(404,'This private form link is invalid or has already been used.');
+ const b=req.body||{},stamp=now();
+ if(link.form_type==='GUARANTOR'){
+  for(const field of ['full_name','phone','address','occupation','relationship']) if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>300) throw new HttpError(422,'Complete the '+field.replaceAll('_',' ')+' field.');
+  if(b.consent!==true) throw new HttpError(422,'The guarantor must personally confirm consent.');
+  await run('INSERT INTO membership_2027_guarantors (id,application_id,slot,full_name,phone,email,address,occupation,relationship,consent,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)',[crypto.randomUUID(),link.application_id,link.slot,b.full_name.trim(),b.phone.trim(),String(b.email||'').slice(0,254),b.address.trim(),b.occupation.trim(),b.relationship.trim(),stamp]);
+ }else{
+  if(b.consent!==true) throw new HttpError(422,'Confirm consent to the secure processing of your BVN for the POS application.');
+  if(!/^\\d{11}$/.test(String(b.bvn||''))) throw new HttpError(422,'BVN must contain exactly 11 digits.');
+  for(const field of ['business_name','business_address']) if(typeof b[field]!=='string'||!b[field].trim()||b[field].trim().length>300) throw new HttpError(422,'Complete '+field.replaceAll('_',' ')+'.');
+  const app=await get('SELECT membership_tier FROM membership_2027_applications WHERE id=?',[link.application_id]);
+  await run('INSERT INTO membership_2027_pos_applications (id,application_id,bvn_enc,business_name,business_address,daily_transaction_target_ngn,submitted_at) VALUES (?,?,?,?,?,?,?)',[crypto.randomUUID(),link.application_id,seal(String(b.bvn)),b.business_name.trim(),b.business_address.trim(),tiers[app.membership_tier].target,stamp]);
+  const start=new Date(Date.UTC(new Date(stamp).getUTCFullYear(),new Date(stamp).getUTCMonth()+1,1)).toISOString().slice(0,10);
+  await run('UPDATE membership_2027_applications SET monthly_dues_start_date=?,updated_at=? WHERE id=?',[start,stamp,link.application_id]);
+ }
+ await run("UPDATE membership_2027_private_links SET status='COMPLETED',completed_at=? WHERE id=?",[stamp,link.id]);
+ await audit(null,'MEMBERSHIP_2027_'+link.form_type+'_SUBMITTED','membership_2027_applications',link.application_id,{slot:link.slot||null});
+ res.json(201,{message:'Your submission has been received securely.'});
 });
 const staff=requireAuth('staff','admin');
 const adminOnly=requireAuth('admin');
@@ -252,7 +258,7 @@ membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',a
       const token=crypto.randomBytes(32).toString('base64url'),prior=existing.find(x=>x.slot===slot);
       if(prior) await run("UPDATE membership_2027_private_links SET token_hash=?,status='PENDING',created_at=?,completed_at=NULL WHERE id=?",[hash(token),now(),prior.id]);
       else await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,slot,status,created_at) VALUES (?,?,?,'GUARANTOR',?,'PENDING',?)",[crypto.randomUUID(),p.id,hash(token),slot,now()]);
-      issued.push({type:'GUARANTOR',slot,url:`https://obitcooperative.com/guarantor-2027.html?token=${token}`});
+      issued.push({type:'GUARANTOR',slot,url:`https://obitcooperative.com/guarantor-2027.html#token=${token}`});
     }
   }
   if(row.membership_tier!=='STANDARD'&&!await get("SELECT id FROM membership_2027_pos_applications WHERE application_id=?",[p.id])){
@@ -260,7 +266,7 @@ membership2027Router.post('/api/admin/membership-2027/:id/issue-private-forms',a
     const token=crypto.randomBytes(32).toString('base64url');
     if(prior) await run("UPDATE membership_2027_private_links SET token_hash=?,status='PENDING',created_at=?,completed_at=NULL WHERE id=?",[hash(token),now(),prior.id]);
     else await run("INSERT INTO membership_2027_private_links (id,application_id,token_hash,form_type,status,created_at) VALUES (?,?,?,'POS','PENDING',?)",[crypto.randomUUID(),p.id,hash(token),now()]);
-    issued.push({type:'POS',url:`https://obitcooperative.com/pos-application-2027.html?token=${token}`});
+    issued.push({type:'POS',url:`https://obitcooperative.com/pos-application-2027.html#token=${token}`});
   }
   await audit(req.user.id,'MEMBERSHIP_2027_PRIVATE_FORMS_ISSUED','membership_2027_applications',p.id,{count:issued.length});
   res.json(200,{issued});
